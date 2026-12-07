@@ -1,0 +1,164 @@
+<?php
+
+namespace App\Http\Controllers\Public;
+
+use App\Http\Controllers\Controller;
+use App\Models\Building;
+use App\Models\Floor;
+use App\Models\Kiosk;
+use App\Models\MapVersion;
+use App\Models\NavNode;
+use App\Support\PublicMapResolver;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+/**
+ * Renders the public campus directory (/), Kiosk launcher (/kiosk), and station Kiosk screen (/kiosk/{code}).
+ */
+class PublicPortalController extends Controller
+{
+    public function landing(Request $request): View
+    {
+        ['version' => $version, 'is_preview' => $isPreview] = PublicMapResolver::resolvePublishedOnly($request);
+
+        return view('public.campus', [
+            'bootstrap' => $this->buildPortalBootstrap($version, $isPreview, null),
+        ]);
+    }
+
+    public function kioskIndex(Request $request): View
+    {
+        ['version' => $version, 'is_preview' => $isPreview] = PublicMapResolver::resolvePublishedOnly($request);
+
+        return view('public.kiosk', [
+            'bootstrap' => $this->buildPortalBootstrap($version, $isPreview, null),
+        ]);
+    }
+
+    public function kioskShow(Request $request, string $kioskCode): View
+    {
+        ['version' => $version, 'is_preview' => $isPreview] = PublicMapResolver::resolvePublishedOnly($request);
+
+        if (! $version) {
+            return view('public.kiosk', [
+                'bootstrap' => $this->buildPortalBootstrap(null, $isPreview, null),
+            ]);
+        }
+
+        $kiosk = Kiosk::query()
+            ->with(['building:id,code,name', 'floor:id,display_name', 'assignedNode:id,label,x,y,floor_id,building_id,is_outdoor'])
+            ->where('map_version_id', $version->id)
+            ->where('code', strtoupper(trim($kioskCode)))
+            ->where('is_active', true)
+            ->first();
+
+        if (! $kiosk || (! $isPreview && ! $kiosk->is_verified)) {
+            abort(404, "Active Kiosk '{$kioskCode}' was not found for this map version.");
+        }
+
+        return view('public.kiosk', [
+            'bootstrap' => $this->buildPortalBootstrap($version, $isPreview, $kiosk),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildPortalBootstrap(?MapVersion $version, bool $isPreview, ?Kiosk $activeKiosk): array
+    {
+        if (! $version) {
+            return [
+                'published' => false,
+                'is_preview' => $isPreview,
+                'map_version' => null,
+                'buildings' => [],
+                'floors' => [],
+                'kiosks' => [],
+                'active_kiosk' => null,
+            ];
+        }
+
+        $buildings = Building::query()
+            ->where('map_version_id', $version->id)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'has_indoor_plans', 'overview_x', 'overview_y']);
+
+        $floors = Floor::query()
+            ->where('map_version_id', $version->id)
+            ->orderBy('building_id')
+            ->orderBy('level_order')
+            ->get(['id', 'building_id', 'display_name', 'level_order', 'is_not_to_scale', 'scale_verified', 'scale_note']);
+
+        $outdoorPinByBuilding = NavNode::query()
+            ->where('map_version_id', $version->id)
+            ->where('is_outdoor', true)
+            ->whereNotNull('building_id')
+            ->orderBy('id')
+            ->get(['id', 'building_id'])
+            ->keyBy('building_id');
+
+        $kiosksQuery = Kiosk::query()
+            ->with(['building:id,code,name', 'floor:id,display_name', 'assignedNode:id,label,is_outdoor'])
+            ->where('map_version_id', $version->id)
+            ->where('is_active', true);
+
+        if (! $isPreview) {
+            $kiosksQuery->where('is_verified', true);
+        }
+
+        $formatKiosk = function (Kiosk $k) use ($outdoorPinByBuilding): array {
+            $overviewNodeId = $k->assignedNode?->is_outdoor
+                ? (int) $k->assigned_node_id
+                : ($k->building_id ? ($outdoorPinByBuilding->get($k->building_id)?->id !== null ? (int) $outdoorPinByBuilding->get($k->building_id)->id : null) : null);
+
+            return [
+                'id' => (int) $k->id,
+                'code' => $k->code,
+                'name' => $k->name,
+                'assigned_node_id' => (int) $k->assigned_node_id,
+                'assigned_node_label' => $k->assignedNode?->label ?? $k->name,
+                'overview_node_id' => $overviewNodeId,
+                'building_id' => $k->building_id !== null ? (int) $k->building_id : null,
+                'building_code' => $k->building?->code,
+                'building_name' => $k->building?->name ?? 'Campus',
+                'floor_id' => $k->floor_id !== null ? (int) $k->floor_id : null,
+                'floor_name' => $k->floor?->display_name ?? 'Campus Outdoors',
+            ];
+        };
+
+        $kiosks = $kiosksQuery->orderBy('code')->get()->map($formatKiosk)->values()->all();
+
+        $activeKioskPayload = $activeKiosk ? $formatKiosk($activeKiosk) : null;
+
+        return [
+            'published' => ! $isPreview,
+            'is_preview' => $isPreview,
+            'map_version' => [
+                'id' => (int) $version->id,
+                'version_number' => (int) $version->version_number,
+                'label' => $version->label,
+                'status' => $version->status->value,
+                'floors_count' => $floors->count(),
+            ],
+            'buildings' => $buildings->map(fn (Building $b): array => [
+                'id' => (int) $b->id,
+                'code' => $b->code,
+                'name' => $b->name,
+                'has_indoor_plans' => (bool) $b->has_indoor_plans,
+                'overview_x' => $b->overview_x !== null ? (float) $b->overview_x : null,
+                'overview_y' => $b->overview_y !== null ? (float) $b->overview_y : null,
+            ])->values()->all(),
+            'floors' => $floors->map(fn (Floor $f): array => [
+                'id' => (int) $f->id,
+                'building_id' => (int) $f->building_id,
+                'display_name' => $f->display_name,
+                'level_order' => (int) $f->level_order,
+                'is_not_to_scale' => (bool) $f->is_not_to_scale,
+                'scale_verified' => (bool) $f->scale_verified,
+                'scale_note' => $f->scale_note,
+            ])->values()->all(),
+            'kiosks' => $kiosks,
+            'active_kiosk' => $activeKioskPayload,
+        ];
+    }
+}

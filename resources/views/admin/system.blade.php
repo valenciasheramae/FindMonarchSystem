@@ -1,0 +1,128 @@
+@extends('admin.layout')
+
+@section('title', 'System & Publishing Controls — FindMonarchs')
+
+@section('content')
+    <div class="space-y-6">
+        <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <h1 class="text-lg font-semibold text-slate-900">System &amp; Publishing Controls</h1>
+                    <p class="mt-1 text-sm text-slate-600">
+                        Administrator-only version history audit, live map status, and non-destructive rollback overview.
+                    </p>
+                </div>
+                <a href="{{ route('admin.map-workspace') }}"
+                   class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+                    Open Map Workspace (Version History &amp; Rollback)
+                </a>
+            </div>
+
+            <div class="mt-5 grid gap-4 sm:grid-cols-4">
+                <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 sm:col-span-2">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                        Currently Live Published Version
+                    </div>
+                    @if ($publishedVersion)
+                        <div class="mt-1 text-sm font-bold text-emerald-950">
+                            v{{ $publishedVersion->version_number }} — {{ $publishedVersion->label }}
+                        </div>
+                        <div class="mt-1 text-xs text-emerald-900">
+                            Published by {{ $publishedVersion->publisher?->name ?? 'Administrator' }}
+                            @if ($publishedVersion->published_at)
+                                on {{ $publishedVersion->published_at->format('Y-m-d H:i') }}
+                            @endif
+                        </div>
+                    @else
+                        <div class="mt-1 text-sm font-semibold text-amber-900">
+                            No map version published yet.
+                        </div>
+                    @endif
+                </div>
+
+                <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Editable Drafts</div>
+                    <div class="mt-1 text-2xl font-bold text-slate-900">{{ $countsByStatus['draft'] }}</div>
+                </div>
+
+                <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Archived Snapshots</div>
+                    <div class="mt-1 text-2xl font-bold text-slate-900">{{ $countsByStatus['archived'] }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 class="text-sm font-semibold text-slate-900">Map Version History ({{ $versions->count() }} total)</h2>
+            <p class="mt-1 text-xs text-slate-500">
+                Published and archived versions remain permanently preserved. Rollbacks publish archived content as a new version inside the Map Workspace.
+            </p>
+
+            @if ($versions->isEmpty())
+                <div class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+                    No map versions recorded yet.
+                </div>
+            @else
+                <div class="mt-4 overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead class="bg-slate-50 text-[11px] uppercase text-slate-500">
+                            <tr>
+                                <th class="px-3 py-2 font-semibold">Version</th>
+                                <th class="px-3 py-2 font-semibold">Status</th>
+                                <th class="px-3 py-2 font-semibold">Label &amp; Lineage</th>
+                                <th class="px-3 py-2 font-semibold">Created By</th>
+                                <th class="px-3 py-2 font-semibold">Published By</th>
+                                <th class="px-3 py-2 font-semibold">Entities</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200">
+                            @foreach ($versions as $ver)
+                                <tr>
+                                    <td class="px-3 py-2 font-bold text-slate-900">v{{ $ver->version_number }}</td>
+                                    <td class="px-3 py-2">
+                                        <span class="inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase
+                                            {{ $ver->status->value === 'published' ? 'bg-emerald-100 text-emerald-900' : '' }}
+                                            {{ $ver->status->value === 'draft' ? 'bg-amber-100 text-amber-900' : '' }}
+                                            {{ $ver->status->value === 'archived' ? 'bg-slate-200 text-slate-800' : '' }}">
+                                            {{ $ver->status->value }}
+                                        </span>
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        <div class="font-semibold text-slate-900">{{ $ver->label }}</div>
+                                        @if ($ver->rolledBackFrom)
+                                            <div class="text-[11px] text-indigo-700">
+                                                Rolled back from v{{ $ver->rolledBackFrom->version_number }} ({{ $ver->rolledBackFrom->label }})
+                                            </div>
+                                        @elseif ($ver->clonedFrom)
+                                            <div class="text-[11px] text-sky-700">
+                                                Cloned from v{{ $ver->clonedFrom->version_number }} ({{ $ver->clonedFrom->label }})
+                                            </div>
+                                        @endif
+                                        @if ($ver->notes)
+                                            <div class="text-[11px] text-slate-500">{{ $ver->notes }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2 text-slate-700">
+                                        {{ $ver->creator?->name ?? 'System' }}
+                                        <div class="text-[10px] text-slate-400">{{ $ver->created_at?->format('Y-m-d H:i') }}</div>
+                                    </td>
+                                    <td class="px-3 py-2 text-slate-700">
+                                        @if ($ver->published_at)
+                                            {{ $ver->publisher?->name ?? 'Administrator' }}
+                                            <div class="text-[10px] text-slate-400">{{ $ver->published_at->format('Y-m-d H:i') }}</div>
+                                        @else
+                                            <span class="text-slate-400">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2 text-[11px] text-slate-600">
+                                        {{ $ver->buildings_count }} bldg · {{ $ver->floors_count }} fl · {{ $ver->rooms_count }} rm · {{ $ver->nav_nodes_count }} nodes · {{ $ver->kiosks_count }} kiosk
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    </div>
+@endsection
