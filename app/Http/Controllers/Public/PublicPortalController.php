@@ -9,15 +9,25 @@ use App\Models\Kiosk;
 use App\Models\MapVersion;
 use App\Models\NavNode;
 use App\Support\PublicMapResolver;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 /**
- * Renders the public campus directory (/), Kiosk launcher (/kiosk), and station Kiosk screen (/kiosk/{code}).
+ * Renders the default kiosk at (/), authenticated staff previews, and station Kiosk screen (/kiosk/{code}).
  */
 class PublicPortalController extends Controller
 {
-    public function landing(Request $request): View
+    public function landing(Request $request): View|Response
+    {
+        return $this->kioskShow(
+            $request,
+            (string) config('findmonarchs.default_kiosk_code', 'KIOSK-ADMIN'),
+        );
+    }
+
+    public function directoryPreview(Request $request): View
     {
         ['version' => $version, 'is_preview' => $isPreview] = PublicMapResolver::resolvePublishedOnly($request);
 
@@ -35,7 +45,7 @@ class PublicPortalController extends Controller
         ]);
     }
 
-    public function kioskShow(Request $request, string $kioskCode): View
+    public function kioskShow(Request $request, string $kioskCode): View|Response
     {
         ['version' => $version, 'is_preview' => $isPreview] = PublicMapResolver::resolvePublishedOnly($request);
 
@@ -53,7 +63,9 @@ class PublicPortalController extends Controller
             ->first();
 
         if (! $kiosk || (! $isPreview && ! $kiosk->is_verified)) {
-            abort(404, "Active Kiosk '{$kioskCode}' was not found for this map version.");
+            return response()->view('public.kiosk-unavailable', [
+                'kioskCode' => $kioskCode,
+            ], 404);
         }
 
         return view('public.kiosk', [

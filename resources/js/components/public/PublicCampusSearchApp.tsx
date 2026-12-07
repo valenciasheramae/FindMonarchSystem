@@ -15,6 +15,27 @@ interface PublicCampusSearchAppProps {
     bootstrap: PublicPortalBootstrap;
 }
 
+const PUBLIC_LOWER_WORDS = new Set(['of', 'the', 'and', 'for', 'in', 'on', 'at', 'to', 'a', 'an']);
+const PUBLIC_ACRONYMS = new Set(['HR', 'CR', 'OSAD', 'SISC', 'IT', 'PE', 'AV', 'TV', 'ID', 'QR', 'STEM', 'ABM', 'HUMSS']);
+
+function formatPublicDisplayName(value: string): string {
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    const isAllCaps = trimmed === trimmed.toUpperCase() && /[A-Z]/.test(trimmed);
+    if (!isAllCaps) return trimmed;
+    return trimmed
+        .split(/(\s+|\/|-|\(|\))/)
+        .map((part, idx) => {
+            if (!/[A-Za-z]/.test(part)) return part;
+            const upper = part.toUpperCase();
+            if (PUBLIC_ACRONYMS.has(upper)) return upper;
+            const lower = part.toLowerCase();
+            if (idx > 0 && PUBLIC_LOWER_WORDS.has(lower)) return lower;
+            return lower.charAt(0).toUpperCase() + lower.slice(1);
+        })
+        .join('');
+}
+
 export const PublicCampusSearchApp: React.FC<PublicCampusSearchAppProps> = ({ bootstrap }) => {
     const previewDraft = bootstrap.is_preview;
     const draftVersionId = bootstrap.is_preview ? bootstrap.map_version?.id ?? null : null;
@@ -57,7 +78,7 @@ export const PublicCampusSearchApp: React.FC<PublicCampusSearchAppProps> = ({ bo
                     setSelectedOriginNodeId(preferred.node_id);
                 }
             })
-            .catch(() => {});
+            .catch(() => { });
 
         return () => {
             active = false;
@@ -185,152 +206,150 @@ export const PublicCampusSearchApp: React.FC<PublicCampusSearchAppProps> = ({ bo
 
     if (!bootstrap.map_version) {
         return (
-            <div className="mx-auto max-w-3xl px-4 py-12">
-                <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-                    <h1 className="text-2xl font-bold text-slate-900">FindMonarchs Campus Directory</h1>
-                    <p className="text-sm text-slate-600">
-                        The campus map is currently under administration verification and has not been published live
-                        yet.
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-3 pt-2">
-                        <a
-                            href="/login"
-                            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-                        >
-                            Administrator Sign In
-                        </a>
-                        <a
-                            href="/kiosk"
-                            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                            Kiosk Directory
-                        </a>
+            <div className="mx-auto max-w-3xl px-6 py-16">
+                <div className="space-y-5 rounded-3xl border border-[#EDE9FE] bg-white p-10 text-center shadow-[0_12px_32px_-8px_rgba(91,33,182,0.18)]">
+                    <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl border border-[#EDE9FE] bg-white p-2 shadow-sm">
+                        <img
+                            src="/images/logo.jpg"
+                            alt="School Logo"
+                            className="h-full w-full rounded-xl object-cover"
+                        />
                     </div>
+                    <h1 className="text-3xl font-extrabold text-[#3B0764]">Campus Directory</h1>
+                    <p className="text-lg font-medium text-slate-600">
+                        The campus map is not published yet.
+                    </p>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="mx-auto max-w-[1520px] space-y-4 px-4 py-4">
+        <div className="mx-auto max-w-full space-y-4 overflow-x-hidden px-4 py-4 text-sm lg:max-w-[1600px] lg:space-y-5 lg:px-5 lg:py-5 lg:text-lg">
             {/* Public Header */}
-            <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
-                            FindMonarchs Campus Directory
-                        </h1>
-                        <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                                previewDraft
-                                    ? 'bg-amber-100 text-amber-900'
-                                    : 'bg-emerald-100 text-emerald-800'
-                            }`}
-                        >
-                            {previewDraft
-                                ? `ADMIN DRAFT PREVIEW (v${bootstrap.map_version.version_number})`
-                                : `Published v${bootstrap.map_version.version_number}`}
-                        </span>
+            <header className="flex flex-col gap-3 rounded-3xl bg-gradient-to-r from-[#3B0764] via-[#5B21B6] to-[#7C3AED] px-4 py-3.5 text-white shadow-[0_12px_32px_-8px_rgba(91,33,182,0.35)] lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:px-6 lg:py-5">
+                <div className="flex min-w-0 items-center gap-3 lg:gap-4">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-md lg:h-18 lg:w-18 lg:rounded-2xl lg:p-1.5">
+                        <img
+                            src="/images/logo.jpg"
+                            alt="School Logo"
+                            className="h-full w-full rounded-lg object-cover lg:rounded-xl"
+                        />
                     </div>
-                    <p className="text-xs text-slate-600">
-                        Search Southville International School and Colleges rooms, offices, clinics, and buildings.
-                    </p>
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="text-xl font-extrabold tracking-tight text-white lg:text-3xl">
+                                Campus Directory
+                            </h1>
+                            {previewDraft && (
+                                <span className="rounded-full bg-[#FBBF24] px-3 py-0.5 text-xs font-extrabold text-[#3B0764] lg:px-3.5 lg:text-sm">
+                                    Preview
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs font-medium text-purple-100 lg:text-lg">
+                            Find rooms, offices, and campus spots
+                        </p>
+                    </div>
                 </div>
-
-                <nav className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                    <a
-                        href={`/kiosk${previewQuerySuffix}`}
-                        className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-slate-800 hover:bg-slate-100"
-                    >
-                        Open Kiosk Mode
-                    </a>
-                    <a
-                        href="/login"
-                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100"
-                    >
-                        Staff / Admin Login
-                    </a>
-                </nav>
             </header>
 
             {errorMessage && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
+                <div className="rounded-3xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-900 shadow-xs lg:px-5 lg:py-3.5 lg:text-lg">
                     {errorMessage}
                 </div>
             )}
 
-            <div className="grid gap-4 lg:grid-cols-[410px_minmax(0,1fr)]">
-                {/* Left Search & Origin Controls */}
-                <aside className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className={`flex flex-col gap-4 lg:grid lg:gap-5 ${activeRoute ? 'lg:grid-cols-[380px_minmax(0,1fr)]' : 'lg:grid-cols-[440px_minmax(0,1fr)]'}`}>
+                {/* Left Search & Origin Controls (placed below Map & Steps on mobile route view) */}
+                <aside className={`min-w-0 space-y-4 rounded-3xl border border-[#EDE9FE] bg-white p-4 shadow-[0_10px_30px_-8px_rgba(91,33,182,0.12)] lg:p-5 ${activeRoute ? 'order-2 lg:order-1' : 'order-1'}`}>
                     {/* Origin Picker */}
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                         <label
                             htmlFor="public-origin-select"
-                            className="block text-xs font-bold uppercase tracking-wider text-slate-600"
+                            className="block text-base font-extrabold uppercase tracking-wide text-[#5B21B6]"
                         >
-                            Starting Location
+                            Starting Point
                         </label>
                         <select
                             id="public-origin-select"
                             value={selectedOriginNodeId ?? ''}
                             onChange={(e) => setSelectedOriginNodeId(Number(e.target.value) || null)}
-                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900"
+                            className="min-h-[56px] w-full rounded-2xl border-2 border-[#EDE9FE] bg-[#F5F2FF]/60 px-4 py-2.5 text-base font-semibold text-[#3B0764] focus:border-[#5B21B6] focus:bg-white focus:outline-none"
                         >
                             {origins.map((orig) => (
                                 <option key={`${orig.kind}-${orig.node_id}`} value={orig.node_id}>
-                                    {orig.label} ({orig.building_name} — {orig.floor_name})
+                                    {formatPublicDisplayName(orig.label)} ({formatPublicDisplayName(orig.building_name)} — {formatPublicDisplayName(orig.floor_name)})
                                 </option>
                             ))}
                         </select>
                     </div>
 
                     {/* Wheelchair Mode Toggle */}
-                    <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
+                    <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#F5F2FF] p-1.5 text-base font-bold">
                         <button
                             type="button"
                             onClick={() => handleToggleMode('standard')}
-                            className={`rounded-md py-1.5 transition ${
-                                routeMode === 'standard'
-                                    ? 'bg-white text-slate-900 shadow-sm'
-                                    : 'text-slate-600 hover:text-slate-900'
-                            }`}
+                            className={`flex min-h-[56px] items-center justify-center gap-2 rounded-xl px-3 transition active:scale-[0.98] ${routeMode === 'standard'
+                                ? 'bg-[#5B21B6] text-white shadow-sm'
+                                : 'text-[#3B0764] hover:bg-[#EDE9FE]'
+                                }`}
                         >
-                            Standard Walking
+                            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                                <circle cx="13" cy="4.5" r="1.5" />
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8l-2 5-3 6m5-11l3 4 3 1m-4 0l2 6" />
+                            </svg>
+                            <span>Walking</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => handleToggleMode('accessible')}
-                            className={`rounded-md py-1.5 transition ${
-                                routeMode === 'accessible'
-                                    ? 'bg-emerald-600 text-white shadow-sm'
-                                    : 'text-slate-600 hover:text-slate-900'
-                            }`}
+                            className={`flex min-h-[56px] items-center justify-center gap-2 rounded-xl px-3 transition active:scale-[0.98] ${routeMode === 'accessible'
+                                ? 'bg-emerald-600 text-white shadow-sm'
+                                : 'text-[#3B0764] hover:bg-[#EDE9FE]'
+                                }`}
                         >
-                            Wheelchair Accessible
+                            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                                <circle cx="12" cy="4.5" r="1.5" />
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M10 8h4l1 5h4v2h-5l-1-3m-3 0a4 4 0 104 4" />
+                            </svg>
+                            <span>Wheelchair</span>
                         </button>
                     </div>
 
                     {/* Search Input */}
-                    <div className="space-y-2">
-                        <input
-                            type="search"
-                            aria-label="Search campus rooms and facilities"
-                            placeholder="Search room #, office, lab, restroom, Clinic..."
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
-                        />
+                    <div className="space-y-3">
+                        <div className="relative flex items-center">
+                            <svg
+                                className="pointer-events-none absolute left-4 h-6 w-6 text-[#5B21B6]"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth={2.4}
+                                aria-hidden="true"
+                            >
+                                <circle cx="11" cy="11" r="7" />
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M20 20l-3.5-3.5" />
+                            </svg>
+                            <input
+                                type="search"
+                                aria-label="Search campus rooms and facilities"
+                                placeholder="Search room, office, or restroom..."
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                className="h-12 min-h-[48px] w-full min-w-0 rounded-2xl border-2 border-[#EDE9FE] bg-[#F5F2FF]/60 py-2 pl-12 pr-4 text-base font-semibold text-[#3B0764] placeholder:text-brand-400 focus:border-[#5B21B6] focus:bg-white focus:outline-none lg:min-h-[58px] lg:py-2.5 lg:text-lg"
+                            />
+                        </div>
 
                         {/* Building Filter Pills */}
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5 lg:gap-2">
                             <button
                                 type="button"
                                 onClick={() => setSelectedBuilding('')}
-                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                                    selectedBuilding === ''
-                                        ? 'bg-slate-900 text-white'
-                                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                                }`}
+                                className={`min-h-[40px] rounded-xl px-3.5 text-sm font-bold transition active:scale-[0.98] lg:min-h-[48px] lg:rounded-2xl lg:px-4 lg:text-base ${selectedBuilding === ''
+                                    ? 'bg-[#5B21B6] text-white shadow-sm'
+                                    : 'border border-[#EDE9FE] bg-[#F5F2FF] text-[#3B0764] hover:bg-[#EDE9FE]'
+                                    }`}
                             >
                                 All ({bootstrap.buildings.length})
                             </button>
@@ -339,13 +358,12 @@ export const PublicCampusSearchApp: React.FC<PublicCampusSearchAppProps> = ({ bo
                                     key={b.code}
                                     type="button"
                                     onClick={() => setSelectedBuilding(b.code)}
-                                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                                        selectedBuilding === b.code
-                                            ? 'bg-sky-600 text-white'
-                                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                                    }`}
+                                    className={`min-h-[40px] rounded-xl px-3.5 text-sm font-bold transition active:scale-[0.98] lg:min-h-[48px] lg:rounded-2xl lg:px-4 lg:text-base ${selectedBuilding === b.code
+                                        ? 'bg-[#5B21B6] text-white shadow-sm'
+                                        : 'border border-[#EDE9FE] bg-[#F5F2FF] text-[#3B0764] hover:bg-[#EDE9FE]'
+                                        }`}
                                 >
-                                    {b.name}
+                                    {formatPublicDisplayName(b.name)}
                                 </button>
                             ))}
                         </div>
@@ -353,33 +371,36 @@ export const PublicCampusSearchApp: React.FC<PublicCampusSearchAppProps> = ({ bo
 
                     {/* Selected Multi-Stop Queue */}
                     {destinations.length > 0 && (
-                        <div className="space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5">
-                            <div className="flex items-center justify-between text-[11px] font-bold uppercase text-emerald-900">
-                                <span>Selected Route Stop(s) ({destinations.length})</span>
+                        <div className="space-y-2.5 rounded-3xl border-2 border-[#EDE9FE] bg-[#F5F2FF] p-4">
+                            <div className="flex items-center justify-between text-base font-extrabold text-[#3B0764]">
+                                <span>Your Stops ({destinations.length})</span>
                                 <button
                                     type="button"
                                     onClick={() => {
                                         setDestinations([]);
                                         setActiveRoute(null);
                                     }}
-                                    className="text-rose-700 hover:underline"
+                                    className="min-h-10 rounded-xl px-3 text-base font-bold text-rose-700 hover:bg-rose-100"
                                 >
                                     Clear
                                 </button>
                             </div>
-                            <div className="space-y-1">
+                            <div className="space-y-2">
                                 {destinations.map((dest, idx) => (
                                     <div
                                         key={dest.id}
-                                        className="flex items-center justify-between gap-2 rounded bg-white px-2.5 py-1 text-xs shadow-xs"
+                                        className="flex items-center justify-between gap-2 rounded-2xl border border-[#EDE9FE] bg-white px-3.5 py-2.5 text-base shadow-2xs"
                                     >
-                                        <span className="truncate font-semibold text-slate-900">
-                                            {idx + 1}. {dest.name} ({dest.building_code})
+                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#5B21B6] text-xs font-extrabold text-white">
+                                            {idx + 1}
+                                        </span>
+                                        <span className="min-w-0 flex-1 truncate font-bold text-[#3B0764]">
+                                            {formatPublicDisplayName(dest.name)}
                                         </span>
                                         <button
                                             type="button"
                                             onClick={() => handleRemoveStop(dest.id)}
-                                            className="text-xs font-bold text-rose-600 hover:text-rose-800"
+                                            className="min-h-10 min-w-10 rounded-xl bg-rose-100 px-3 text-base font-extrabold text-rose-700 hover:bg-rose-200"
                                         >
                                             ×
                                         </button>
@@ -390,53 +411,50 @@ export const PublicCampusSearchApp: React.FC<PublicCampusSearchAppProps> = ({ bo
                     )}
 
                     {/* Search Results List */}
-                    <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            <span>Directory Results ({rooms.length})</span>
-                            {loadingRooms && <span className="text-sky-600">Searching...</span>}
+                    <div className="space-y-2.5">
+                        <div className="flex items-center justify-between text-base font-extrabold uppercase tracking-wide text-[#5B21B6]">
+                            <span>Results ({rooms.length})</span>
+                            {loadingRooms && <span className="text-sm font-bold text-[#7C3AED]">Searching...</span>}
                         </div>
 
-                        <div className="max-h-[430px] space-y-1.5 overflow-y-auto pr-1">
+                        <div className="max-h-[440px] space-y-2.5 overflow-y-auto pr-1">
                             {rooms.length === 0 && !loadingRooms && (
-                                <div className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
-                                    No public rooms matched your search.
+                                <div className="rounded-3xl border-2 border-dashed border-[#EDE9FE] bg-[#F5F2FF]/40 p-6 text-center text-lg font-medium text-slate-600">
+                                    No matching places found.
                                 </div>
                             )}
 
                             {rooms.map((room) => (
                                 <div
                                     key={room.id}
-                                    className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2.5 hover:border-sky-300"
+                                    className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#EDE9FE] bg-white p-3 shadow-2xs transition hover:border-[#7C3AED] lg:gap-3 lg:rounded-3xl lg:p-4"
                                 >
                                     <div className="min-w-0 flex-1">
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className="text-xs font-bold text-slate-900">{room.name}</span>
-                                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-slate-600">
+                                        <div className="flex flex-wrap items-center gap-1.5 lg:gap-2">
+                                            <span className="break-words text-base font-bold text-[#3B0764] lg:text-lg lg:font-extrabold">
+                                                {formatPublicDisplayName(room.name)}
+                                            </span>
+                                            <span className="rounded-full bg-[#F5F2FF] px-2 py-0.5 text-xs font-bold uppercase text-[#5B21B6] lg:px-2.5">
                                                 {room.category}
                                             </span>
                                         </div>
-                                        <div className="mt-0.5 text-[11px] font-medium text-sky-800">
-                                            {room.building_name} · {room.floor_name}
+                                        <div className="mt-0.5 text-xs font-semibold text-[#5B21B6] lg:text-base">
+                                            {formatPublicDisplayName(room.building_name)} · {formatPublicDisplayName(room.floor_name)}
                                         </div>
-                                        {room.aliases_json.length > 0 && (
-                                            <div className="truncate text-[10px] text-slate-500">
-                                                Also: {room.aliases_json.join(', ')}
-                                            </div>
-                                        )}
                                         {!room.can_route && (
-                                            <div className="mt-0.5 text-[10px] font-semibold text-amber-700">
-                                                No doorway recorded on plan
+                                            <div className="mt-0.5 text-xs font-bold text-amber-700 lg:text-sm">
+                                                Map only
                                             </div>
                                         )}
                                     </div>
 
                                     {room.can_route && (
-                                        <div className="flex shrink-0 flex-col gap-1">
+                                        <div className="flex shrink-0 flex-col gap-1.5">
                                             <button
                                                 type="button"
                                                 disabled={busyRoute}
                                                 onClick={() => handleSelectSingleDestination(room)}
-                                                className="rounded-md bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-700"
+                                                className="min-h-[40px] rounded-xl bg-[#5B21B6] px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#4C1D95] active:scale-[0.98] lg:min-h-[56px] lg:rounded-2xl lg:px-5 lg:text-base"
                                             >
                                                 Route
                                             </button>
@@ -445,7 +463,7 @@ export const PublicCampusSearchApp: React.FC<PublicCampusSearchAppProps> = ({ bo
                                                     type="button"
                                                     disabled={busyRoute}
                                                     onClick={() => handleAddStop(room)}
-                                                    className="rounded-md border border-slate-300 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
+                                                    className="min-h-[40px] rounded-xl border-2 border-[#EDE9FE] bg-[#F5F2FF] px-3.5 text-xs font-extrabold text-[#5B21B6] transition hover:bg-[#EDE9FE] lg:min-h-[48px] lg:rounded-2xl lg:px-4 lg:text-sm"
                                                 >
                                                     + Stop
                                                 </button>
@@ -459,7 +477,7 @@ export const PublicCampusSearchApp: React.FC<PublicCampusSearchAppProps> = ({ bo
                 </aside>
 
                 {/* Right Map Navigator Area */}
-                <main className="min-w-0">
+                <main className={`min-w-0 ${activeRoute ? 'order-1 lg:order-2' : 'order-2'}`}>
                     {activeRoute ? (
                         <RouteNavigator
                             route={activeRoute}
@@ -474,17 +492,21 @@ export const PublicCampusSearchApp: React.FC<PublicCampusSearchAppProps> = ({ bo
                                 }
                             }}
                             onOpenQr={handleOpenQr}
+                            touchLarge={true}
                             busy={busyRoute}
                         />
                     ) : (
-                        <div className="flex min-h-[520px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-sm">
-                            <h2 className="text-base font-bold text-slate-800">
-                                Select a Destination Room or Landmark
+                        <div className="flex min-h-[540px] flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[#EDE9FE] bg-white p-10 text-center shadow-[0_10px_30px_-8px_rgba(91,33,182,0.12)]">
+                            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5F2FF] text-[#5B21B6]">
+                                <svg className="h-9 w-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5-2V6l5 2m0 12l6-2m-6 2V8m6 8l5 2V6l-5-2m0 12V4M9 8l6-4" />
+                                </svg>
+                            </div>
+                            <h2 className="text-2xl font-extrabold text-[#3B0764]">
+                                Pick a Destination
                             </h2>
-                            <p className="mt-1 max-w-md text-xs text-slate-600">
-                                Pick your starting campus point and click <strong>Route</strong> beside any room,
-                                restroom, Clinic, or Monarchs Park on the left to view highlighted step-by-step floor
-                                plans or generate a mobile QR code.
+                            <p className="mt-2 max-w-md text-lg font-medium text-slate-600">
+                                Choose a starting point and tap <strong className="text-[#5B21B6]">Route</strong> beside any room or landmark to see step-by-step directions.
                             </p>
                         </div>
                     )}

@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\Editor\VerificationController;
 use App\Http\Controllers\Admin\FloorCalibrationController;
 use App\Http\Controllers\Admin\FloorImageController;
 use App\Http\Controllers\Admin\ReportsController;
+use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Public\NavigationSessionController;
 use App\Http\Controllers\Public\PublicMapAssetController;
@@ -24,7 +25,7 @@ use App\Http\Controllers\Public\PublicSearchController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PublicPortalController::class, 'landing'])->name('public.home');
-Route::get('/kiosk', [PublicPortalController::class, 'kioskIndex'])->name('public.kiosk.index');
+Route::redirect('/kiosk', '/')->name('public.kiosk.redirect');
 Route::get('/kiosk/{kioskCode}', [PublicPortalController::class, 'kioskShow'])->name('public.kiosk.show');
 Route::get('/nav/{token}', [NavigationSessionController::class, 'showPage'])->name('public.nav.show');
 
@@ -60,6 +61,11 @@ Route::prefix('admin')
     ->middleware(['auth', 'active_user', 'admin_session_timeout'])
     ->group(function (): void {
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::prefix('preview')->name('preview.')->group(function (): void {
+            Route::get('/directory', [PublicPortalController::class, 'directoryPreview'])->name('directory');
+            Route::get('/kiosks', [PublicPortalController::class, 'kioskIndex'])->name('kiosks');
+        });
 
         Route::middleware('role:'.UserRole::Admin->value.','.UserRole::MapEditor->value)->group(function (): void {
             Route::get('/map-workspace', [AdminPlaceholderController::class, 'mapWorkspace'])
@@ -124,7 +130,10 @@ Route::prefix('admin')
         });
 
         Route::middleware('role:'.UserRole::Admin->value)->group(function (): void {
-            Route::get('/users', [AdminPlaceholderController::class, 'users'])->name('users');
+            Route::get('/users', [UserManagementController::class, 'index'])->name('users');
+            Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
+            Route::patch('/users/{targetUser}', [UserManagementController::class, 'update'])->name('users.update');
+            Route::patch('/users/{targetUser}/toggle-active', [UserManagementController::class, 'toggleActive'])->name('users.toggle-active');
             Route::get('/system', [AdminPlaceholderController::class, 'system'])->name('system');
         });
     });

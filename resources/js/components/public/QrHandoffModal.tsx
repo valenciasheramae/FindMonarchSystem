@@ -45,34 +45,33 @@ export const QrHandoffModal: React.FC<QrHandoffModalProps> = ({ session, onClose
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#2E1065]/60 p-4 backdrop-blur-sm lg:p-5"
             role="dialog"
             aria-modal="true"
             aria-labelledby="qr-modal-title"
         >
-            <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl">
-                <div className="flex items-start justify-between gap-2 text-left">
-                    <div>
-                        <h2 id="qr-modal-title" className="text-lg font-bold text-slate-900">
-                            Scan to Continue on Phone
+            <div className="w-full max-w-md space-y-4 rounded-3xl border border-[#EDE9FE] bg-white p-5 text-center shadow-[0_20px_50px_-12px_rgba(59,7,100,0.4)] lg:space-y-6 lg:p-7">
+                <div className="flex items-start justify-between gap-3 text-left">
+                    <div className="min-w-0">
+                        <h2 id="qr-modal-title" className="text-xl font-extrabold text-[#3B0764] lg:text-2xl">
+                            Continue on Phone
                         </h2>
-                        <p className="text-xs text-slate-600">
-                            Generated locally in your browser · Valid for {session.expires_in_hours} hours (until{' '}
-                            {expiresText}).
+                        <p className="mt-1 text-sm font-medium text-[#5B21B6]/80 lg:text-lg">
+                            Scan to continue on your phone
                         </p>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="rounded-lg border border-slate-300 px-3 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                        className="min-h-[44px] min-w-[44px] shrink-0 rounded-2xl border-2 border-[#EDE9FE] bg-[#F5F2FF] px-3 text-base font-extrabold text-[#3B0764] transition hover:bg-[#EDE9FE] active:scale-[0.98] lg:min-h-[56px] lg:min-w-[56px] lg:px-4 lg:text-lg"
                     >
-                        Close
+                        ✕
                     </button>
                 </div>
 
                 {session.is_preview && (
-                    <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
-                        Admin Draft Preview QR — pinned to Draft MapVersion #{session.map_version_id}.
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-900 lg:text-base">
+                        Preview Mode
                     </div>
                 )}
 
@@ -81,41 +80,32 @@ export const QrHandoffModal: React.FC<QrHandoffModalProps> = ({ session, onClose
                         <img
                             src={dataUrl}
                             alt="QR code for mobile campus navigation"
-                            className="h-64 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-sm"
+                            className="h-56 w-56 rounded-3xl border-2 border-[#EDE9FE] bg-white p-3 shadow-[0_10px_28px_-6px_rgba(91,33,182,0.18)] sm:h-72 sm:w-72"
                         />
                     ) : (
-                        <div className="flex h-64 w-64 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500">
-                            Rendering local QR code...
+                        <div className="flex h-56 w-56 items-center justify-center rounded-3xl border-2 border-[#EDE9FE] bg-[#F5F2FF] text-base font-bold text-[#5B21B6] sm:h-72 sm:w-72 lg:text-lg">
+                            Loading QR...
                         </div>
                     )}
                 </div>
 
-                <div className="rounded-lg bg-slate-100 px-3 py-2 font-mono text-[11px] break-all text-slate-700">
-                    {session.share_url}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-3">
                     <button
                         type="button"
                         onClick={handleCopy}
-                        className="min-h-12 rounded-xl border-2 border-slate-300 bg-white py-2 text-sm font-bold text-slate-800 hover:bg-slate-50"
+                        className="min-h-[44px] rounded-2xl border-2 border-[#EDE9FE] bg-[#F5F2FF] py-2 text-sm font-bold text-[#3B0764] transition hover:bg-[#EDE9FE] active:scale-[0.98] lg:min-h-[56px] lg:py-2.5 lg:text-lg"
                     >
-                        {copied ? 'Link Copied ✓' : 'Copy Link'}
+                        {copied ? 'Copied ✓' : 'Copy Link'}
                     </button>
                     <a
                         href={session.share_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex min-h-12 items-center justify-center rounded-xl bg-sky-600 py-2 text-sm font-bold text-white hover:bg-sky-700"
+                        className="flex min-h-[44px] items-center justify-center rounded-2xl bg-[#5B21B6] py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#4C1D95] active:scale-[0.98] lg:min-h-[56px] lg:py-2.5 lg:text-lg"
                     >
-                        Open Mobile View ↗
+                        Open Link ↗
                     </a>
                 </div>
-
-                <p className="text-[11px] text-slate-500">
-                    Privacy notice: FindMonarchs stores only an anonymous route snapshot for up to 8 hours. No phone
-                    number, login, or GPS location is collected.
-                </p>
             </div>
         </div>
     );

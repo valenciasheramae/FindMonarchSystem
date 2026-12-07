@@ -297,19 +297,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             : null;
 
     return (
-        <aside className="flex h-full flex-col gap-3 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+        <aside className="flex h-full flex-col gap-3.5 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
             {/* Active Tool Inspector */}
             {toolMode === 'calibrate' && (
-                <section className="space-y-2.5 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-xs">
+                <section className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
                     <h2 className="font-bold text-amber-950">Two-Point Scale Calibration</h2>
                     <p className="text-[11px] text-amber-900">
                         Click Point A and Point B on the floor plan, enter the known distance in meters, and save.
                     </p>
                     <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px] text-slate-800">
-                        <div className="rounded bg-white p-1.5">
+                        <div className="rounded-lg bg-white p-1.5">
                             A: {calibPointA ? `${calibPointA.x.toFixed(1)}, ${calibPointA.y.toFixed(1)}` : 'Click canvas'}
                         </div>
-                        <div className="rounded bg-white p-1.5">
+                        <div className="rounded-lg bg-white p-1.5">
                             B: {calibPointB ? `${calibPointB.x.toFixed(1)}, ${calibPointB.y.toFixed(1)}` : 'Click canvas'}
                         </div>
                     </div>
@@ -317,7 +317,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         <div className="text-[11px] font-medium text-slate-700">
                             Pixel span: <span className="font-mono">{calibPixelDist.toFixed(2)} px</span>
                             {Number(refMeters) > 0 && calibPixelDist > 0 && (
-                                <span className="ml-2 font-mono text-sky-800">
+                                <span className="ml-2 font-mono text-brand-700">
                                     ({(Number(refMeters) / calibPixelDist).toFixed(5)} m/px)
                                 </span>
                             )}
@@ -331,7 +331,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             min="0.01"
                             value={refMeters}
                             onChange={(e) => setRefMeters(e.target.value)}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                         />
                     </label>
                     <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-800">
@@ -371,13 +371,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         placeholder="Scale note"
                         value={calibNote}
                         onChange={(e) => setCalibNote(e.target.value)}
-                        className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                     />
                     <div className="flex gap-1.5">
                         <button
                             type="button"
                             onClick={onClearCalibrationPoints}
-                            className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
                         >
                             Reset Pins
                         </button>
@@ -396,7 +396,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                     reestimate_unverified_edges: reestimateEdges,
                                 });
                             }}
-                            className="flex-1 rounded bg-amber-600 py-1 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                            className="flex-1 rounded-lg bg-amber-600 py-1.5 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
                         >
                             Save Calibration
                         </button>
@@ -405,9 +405,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             )}
 
             {toolMode === 'add_node' && (
-                <section className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 text-xs">
-                    <h2 className="font-bold text-sky-950">Place Node Tool</h2>
-                    <p className="text-[11px] text-sky-900">
+                <section className="space-y-2 rounded-xl border border-brand-200 bg-brand-50/70 p-3 text-xs">
+                    <h2 className="font-bold text-brand-900">Place Node Tool</h2>
+                    <p className="text-[11px] text-brand-800">
                         Click anywhere on the floor drawing to place a node. All new nodes start as{' '}
                         <strong>DRAFT / UNVERIFIED</strong>.
                     </p>
@@ -419,7 +419,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 nodeType: e.target.value as NodeType,
                             })
                         }
-                        className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                     >
                         {NODE_TYPE_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
@@ -437,7 +437,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 label: e.target.value,
                             })
                         }
-                        className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                     />
                     <input
                         type="text"
@@ -449,15 +449,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 sourceReference: e.target.value,
                             })
                         }
-                        className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                     />
                 </section>
             )}
 
             {toolMode === 'connect_edge' && (
-                <section className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 text-xs">
-                    <h2 className="font-bold text-sky-950">Connect Nodes Tool</h2>
-                    <p className="text-[11px] text-sky-900">
+                <section className="space-y-2 rounded-xl border border-brand-200 bg-brand-50/70 p-3 text-xs">
+                    <h2 className="font-bold text-brand-900">Connect Nodes Tool</h2>
+                    <p className="text-[11px] text-brand-800">
                         {pendingEdgeFromNodeId
                             ? `From Node #${pendingEdgeFromNodeId} → Now click target Node on the canvas.`
                             : 'Click the starting node on the floor plan, then click the destination node.'}
@@ -466,7 +466,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         <button
                             type="button"
                             onClick={onCancelPendingEdge}
-                            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px]"
+                            className="rounded-lg border border-brand-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-800 hover:bg-brand-50"
                         >
                             Cancel Source Node
                         </button>
@@ -479,7 +479,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 edgeType: e.target.value as EdgeType,
                             })
                         }
-                        className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                     >
                         {EDGE_TYPE_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
@@ -497,7 +497,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 instructionText: e.target.value,
                             })
                         }
-                        className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                     />
                     <input
                         type="number"
@@ -511,7 +511,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 manualDistance: e.target.value,
                             })
                         }
-                        className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                     />
                     <div className="flex gap-3 text-[11px]">
                         <label className="flex items-center gap-1">
@@ -551,15 +551,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 sourceReference: e.target.value,
                             })
                         }
-                        className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                     />
                 </section>
             )}
 
             {toolMode === 'draw_polygon' && (
-                <section className="space-y-2 rounded-lg border border-teal-200 bg-teal-50/70 p-2.5 text-xs">
-                    <h2 className="font-bold text-teal-950">Draw Room Polygon Hotspot</h2>
-                    <p className="text-[11px] text-teal-900">
+                <section className="space-y-2 rounded-xl border border-brand-200 bg-brand-50/70 p-3 text-xs">
+                    <h2 className="font-bold text-brand-900">Draw Room Polygon Hotspot</h2>
+                    <p className="text-[11px] text-brand-800">
                         Click vertices around a room on the drawing ({draftPolygon.length} placed; need 3+ vertices).
                         Click near the first vertex or click Save below to finish.
                     </p>
@@ -568,7 +568,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             type="button"
                             disabled={draftPolygon.length === 0}
                             onClick={onUndoPolygonPoint}
-                            className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] disabled:opacity-50"
+                            className="rounded-lg border border-brand-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-800 hover:bg-brand-50 disabled:opacity-50"
                         >
                             Undo Point
                         </button>
@@ -576,7 +576,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             type="button"
                             disabled={draftPolygon.length === 0}
                             onClick={onClearPolygon}
-                            className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] disabled:opacity-50"
+                            className="rounded-lg border border-brand-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-800 hover:bg-brand-50 disabled:opacity-50"
                         >
                             Clear
                         </button>
@@ -595,7 +595,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 areaSqm: '',
                             }));
                         }}
-                        className="space-y-1.5 border-t border-teal-200 pt-2"
+                        className="space-y-1.5 border-t border-brand-200 pt-2"
                     >
                         <input
                             type="text"
@@ -603,7 +603,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             placeholder="Room Name (exact label)"
                             value={polyRoom.name}
                             onChange={(e) => setPolyRoom({ ...polyRoom, name: e.target.value })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         <div className="grid grid-cols-2 gap-1.5">
                             <input
@@ -611,7 +611,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 placeholder="Room # (optional)"
                                 value={polyRoom.roomNumber}
                                 onChange={(e) => setPolyRoom({ ...polyRoom, roomNumber: e.target.value })}
-                                className="rounded border border-slate-300 bg-white px-2 py-1"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                             />
                             <input
                                 type="text"
@@ -619,7 +619,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 placeholder="Category"
                                 value={polyRoom.category}
                                 onChange={(e) => setPolyRoom({ ...polyRoom, category: e.target.value })}
-                                className="rounded border border-slate-300 bg-white px-2 py-1"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                             />
                         </div>
                         <input
@@ -627,7 +627,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             placeholder="Aliases (comma separated)"
                             value={polyRoom.aliasesText}
                             onChange={(e) => setPolyRoom({ ...polyRoom, aliasesText: e.target.value })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         <div className="grid grid-cols-2 gap-1.5">
                             <input
@@ -637,12 +637,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 placeholder="Area sqm"
                                 value={polyRoom.areaSqm}
                                 onChange={(e) => setPolyRoom({ ...polyRoom, areaSqm: e.target.value })}
-                                className="rounded border border-slate-300 bg-white px-2 py-1"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                             />
                             <select
                                 value={polyRoom.primaryNodeId}
                                 onChange={(e) => setPolyRoom({ ...polyRoom, primaryNodeId: e.target.value })}
-                                className="rounded border border-slate-300 bg-white px-2 py-1"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                             >
                                 <option value="">Entry node...</option>
                                 {floorNodes.map((n) => (
@@ -666,12 +666,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             placeholder="Source reference"
                             value={polyRoom.sourceReference}
                             onChange={(e) => setPolyRoom({ ...polyRoom, sourceReference: e.target.value })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         <button
                             type="submit"
                             disabled={!isDraftEditable || busy || draftPolygon.length < 3 || !polyRoom.name.trim()}
-                            className="w-full rounded bg-teal-700 py-1 font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                            className="w-full rounded-lg bg-brand-700 py-1.5 font-semibold text-white transition hover:bg-brand-800 disabled:opacity-50"
                         >
                             Close Polygon &amp; Save Room
                         </button>
@@ -681,23 +681,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
             {/* Selected Entity Inspector */}
             <section className="space-y-2 text-xs">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-brand-800">
                     Selected Item Inspector
                 </h2>
 
                 {!selectedNode && !selectedEdge && !selectedRoom && !selectedKiosk && (
-                    <div className="rounded-lg border border-dashed border-slate-300 p-3 text-[11px] text-slate-500">
+                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 p-3 text-[11px] text-slate-500">
                         Use the <strong>Select / Drag</strong> tool to click a room polygon, node, edge, or kiosk on
                         the floor plan, or drag a node to reposition it.
                     </div>
                 )}
 
                 {selectedNode && (
-                    <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                         <div className="flex items-center justify-between">
                             <span className="font-bold text-slate-900">Node #{selectedNode.id}</span>
                             <span
-                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                     selectedNode.is_verified
                                         ? 'bg-emerald-100 text-emerald-800'
                                         : 'bg-amber-100 text-amber-900'
@@ -709,7 +709,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         <select
                             value={nodeEdit.node_type}
                             onChange={(e) => setNodeEdit({ ...nodeEdit, node_type: e.target.value as NodeType })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         >
                             {NODE_TYPE_OPTIONS.map((o) => (
                                 <option key={o.value} value={o.value}>
@@ -722,7 +722,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             placeholder="Label"
                             value={nodeEdit.label}
                             onChange={(e) => setNodeEdit({ ...nodeEdit, label: e.target.value })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         <div className="grid grid-cols-2 gap-1.5">
                             <input
@@ -730,14 +730,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 step="0.1"
                                 value={nodeEdit.x}
                                 onChange={(e) => setNodeEdit({ ...nodeEdit, x: e.target.value })}
-                                className="rounded border border-slate-300 bg-white px-2 py-1 font-mono"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 font-mono focus:border-brand-700 focus:outline-none"
                             />
                             <input
                                 type="number"
                                 step="0.1"
                                 value={nodeEdit.y}
                                 onChange={(e) => setNodeEdit({ ...nodeEdit, y: e.target.value })}
-                                className="rounded border border-slate-300 bg-white px-2 py-1 font-mono"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 font-mono focus:border-brand-700 focus:outline-none"
                             />
                         </div>
                         <input
@@ -745,7 +745,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             placeholder="Source reference"
                             value={nodeEdit.source_reference}
                             onChange={(e) => setNodeEdit({ ...nodeEdit, source_reference: e.target.value })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         {isDraftEditable && (
                             <div className="grid grid-cols-2 gap-1.5 pt-1">
@@ -761,7 +761,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                             source_reference: nodeEdit.source_reference.trim(),
                                         })
                                     }
-                                    className="rounded bg-slate-900 py-1 font-medium text-white hover:bg-slate-800"
+                                    className="rounded-lg bg-brand-700 py-1.5 font-semibold text-white transition hover:bg-brand-800"
                                 >
                                     Save Node
                                 </button>
@@ -776,7 +776,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                             nodeEdit.source_reference,
                                         )
                                     }
-                                    className={`rounded py-1 font-semibold ${
+                                    className={`rounded-lg py-1.5 font-semibold ${
                                         selectedNode.is_verified
                                             ? 'bg-amber-100 text-amber-900'
                                             : 'bg-emerald-600 text-white hover:bg-emerald-700'
@@ -788,7 +788,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                     type="button"
                                     disabled={busy}
                                     onClick={() => onDeleteNode(selectedNode.id)}
-                                    className="col-span-2 rounded border border-rose-300 bg-white py-1 font-medium text-rose-700 hover:bg-rose-50"
+                                    className="col-span-2 rounded-lg border border-rose-300 bg-white py-1 font-medium text-rose-700 hover:bg-rose-50"
                                 >
                                     Delete Node
                                 </button>
@@ -798,13 +798,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 )}
 
                 {selectedEdge && (
-                    <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                         <div className="flex items-center justify-between">
                             <span className="font-bold text-slate-900">
                                 Edge #{selectedEdge.id} (#{selectedEdge.from_node_id} → #{selectedEdge.to_node_id})
                             </span>
                             <span
-                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                     selectedEdge.is_verified
                                         ? 'bg-emerald-100 text-emerald-800'
                                         : 'bg-amber-100 text-amber-900'
@@ -816,10 +816,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         <button
                             type="button"
                             onClick={() => onToggleHighlightEdge(selectedEdge.id)}
-                            className={`w-full rounded border py-1 text-[11px] font-semibold ${
+                            className={`w-full rounded-lg border py-1.5 text-[11px] font-semibold transition ${
                                 highlightedEdgeIds.includes(selectedEdge.id)
-                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                                    : 'border-slate-300 bg-white text-slate-700'
+                                    ? 'border-brand-600 bg-brand-50 text-brand-900'
+                                    : 'border-slate-300 bg-white text-slate-700 hover:border-brand-300'
                             }`}
                         >
                             {highlightedEdgeIds.includes(selectedEdge.id)
@@ -829,7 +829,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         <select
                             value={edgeEdit.edge_type}
                             onChange={(e) => setEdgeEdit({ ...edgeEdit, edge_type: e.target.value as EdgeType })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         >
                             {EDGE_TYPE_OPTIONS.map((o) => (
                                 <option key={o.value} value={o.value}>
@@ -846,7 +846,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                     min="0"
                                     value={edgeEdit.distance}
                                     onChange={(e) => setEdgeEdit({ ...edgeEdit, distance: e.target.value })}
-                                    className="w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono"
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 font-mono focus:border-brand-700 focus:outline-none"
                                 />
                             </label>
                             <label className="flex items-end gap-1 pb-1.5 text-[11px]">
@@ -901,21 +901,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             placeholder="Forward instruction"
                             value={edgeEdit.instruction_text}
                             onChange={(e) => setEdgeEdit({ ...edgeEdit, instruction_text: e.target.value })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         <input
                             type="text"
                             placeholder="Reverse instruction (optional)"
                             value={edgeEdit.reverse_instruction_text}
                             onChange={(e) => setEdgeEdit({ ...edgeEdit, reverse_instruction_text: e.target.value })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         <input
                             type="text"
                             placeholder="Source reference"
                             value={edgeEdit.source_reference}
                             onChange={(e) => setEdgeEdit({ ...edgeEdit, source_reference: e.target.value })}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         {isDraftEditable && (
                             <div className="grid grid-cols-2 gap-1.5 pt-1">
@@ -936,7 +936,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                             source_reference: edgeEdit.source_reference.trim(),
                                         })
                                     }
-                                    className="rounded bg-slate-900 py-1 font-medium text-white hover:bg-slate-800"
+                                    className="rounded-lg bg-brand-700 py-1.5 font-semibold text-white transition hover:bg-brand-800"
                                 >
                                     Save Edge
                                 </button>
@@ -952,7 +952,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                             edgeEdit.is_verified_accessible,
                                         )
                                     }
-                                    className={`rounded py-1 font-semibold ${
+                                    className={`rounded-lg py-1.5 font-semibold ${
                                         selectedEdge.is_verified
                                             ? 'bg-amber-100 text-amber-900'
                                             : 'bg-emerald-600 text-white hover:bg-emerald-700'
@@ -964,7 +964,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                     type="button"
                                     disabled={busy}
                                     onClick={() => onDeleteEdge(selectedEdge.id)}
-                                    className="col-span-2 rounded border border-rose-300 bg-white py-1 font-medium text-rose-700 hover:bg-rose-50"
+                                    className="col-span-2 rounded-lg border border-rose-300 bg-white py-1 font-medium text-rose-700 hover:bg-rose-50"
                                 >
                                     Delete Edge
                                 </button>
@@ -974,11 +974,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 )}
 
                 {selectedRoom && (
-                    <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                         <div className="flex items-center justify-between">
                             <span className="font-bold text-slate-900">Room #{selectedRoom.id}</span>
                             <span
-                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                     selectedRoom.is_verified
                                         ? 'bg-emerald-100 text-emerald-800'
                                         : 'bg-amber-100 text-amber-900'
@@ -992,7 +992,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             value={roomEdit.name}
                             onChange={(e) => setRoomEdit({ ...roomEdit, name: e.target.value })}
                             placeholder="Room name"
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         <div className="grid grid-cols-2 gap-1.5">
                             <input
@@ -1000,14 +1000,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 value={roomEdit.room_number}
                                 onChange={(e) => setRoomEdit({ ...roomEdit, room_number: e.target.value })}
                                 placeholder="Room #"
-                                className="rounded border border-slate-300 bg-white px-2 py-1"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                             />
                             <input
                                 type="text"
                                 value={roomEdit.category}
                                 onChange={(e) => setRoomEdit({ ...roomEdit, category: e.target.value })}
                                 placeholder="Category"
-                                className="rounded border border-slate-300 bg-white px-2 py-1"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                             />
                         </div>
                         <input
@@ -1015,7 +1015,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             value={roomEdit.aliasesText}
                             onChange={(e) => setRoomEdit({ ...roomEdit, aliasesText: e.target.value })}
                             placeholder="Aliases (comma separated)"
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         <div className="grid grid-cols-2 gap-1.5">
                             <input
@@ -1025,12 +1025,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 value={roomEdit.area_sqm}
                                 onChange={(e) => setRoomEdit({ ...roomEdit, area_sqm: e.target.value })}
                                 placeholder="Area sqm"
-                                className="rounded border border-slate-300 bg-white px-2 py-1"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                             />
                             <select
                                 value={roomEdit.primary_node_id}
                                 onChange={(e) => setRoomEdit({ ...roomEdit, primary_node_id: e.target.value })}
-                                className="rounded border border-slate-300 bg-white px-2 py-1"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                             >
                                 <option value="">No entry node</option>
                                 {floorNodes.map((n) => (
@@ -1063,7 +1063,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             value={roomEdit.source_reference}
                             onChange={(e) => setRoomEdit({ ...roomEdit, source_reference: e.target.value })}
                             placeholder="Source reference"
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                         />
                         {isDraftEditable && (
                             <div className="grid grid-cols-2 gap-1.5 pt-1">
@@ -1089,7 +1089,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                             source_reference: roomEdit.source_reference.trim(),
                                         });
                                     }}
-                                    className="rounded bg-slate-900 py-1 font-medium text-white hover:bg-slate-800"
+                                    className="rounded-lg bg-brand-700 py-1.5 font-semibold text-white transition hover:bg-brand-800"
                                 >
                                     Save Room
                                 </button>
@@ -1104,7 +1104,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                             roomEdit.source_reference,
                                         )
                                     }
-                                    className={`rounded py-1 font-semibold ${
+                                    className={`rounded-lg py-1.5 font-semibold ${
                                         selectedRoom.is_verified
                                             ? 'bg-amber-100 text-amber-900'
                                             : 'bg-emerald-600 text-white hover:bg-emerald-700'
@@ -1116,7 +1116,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                     type="button"
                                     disabled={busy}
                                     onClick={() => onDeleteRoom(selectedRoom.id)}
-                                    className="col-span-2 rounded border border-rose-300 bg-white py-1 font-medium text-rose-700 hover:bg-rose-50"
+                                    className="col-span-2 rounded-lg border border-rose-300 bg-white py-1 font-medium text-rose-700 hover:bg-rose-50"
                                 >
                                     Delete Room
                                 </button>
@@ -1126,13 +1126,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 )}
 
                 {selectedKiosk && (
-                    <div className="space-y-2 rounded-lg border border-pink-200 bg-pink-50/70 p-2.5">
+                    <div className="space-y-2 rounded-xl border border-brand-200 bg-brand-50/70 p-3">
                         <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-900">
+                            <span className="font-bold text-brand-900">
                                 {selectedKiosk.code} — {selectedKiosk.name}
                             </span>
                             <span
-                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                     selectedKiosk.is_verified
                                         ? 'bg-emerald-100 text-emerald-800'
                                         : 'bg-amber-100 text-amber-900'
@@ -1156,7 +1156,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                         selectedKiosk.source_reference,
                                     )
                                 }
-                                className={`w-full rounded py-1 font-semibold ${
+                                className={`w-full rounded-lg py-1.5 font-semibold ${
                                     selectedKiosk.is_verified
                                         ? 'bg-amber-100 text-amber-900'
                                         : 'bg-emerald-600 text-white hover:bg-emerald-700'
@@ -1171,11 +1171,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
             {/* Cross-Building & Entrance Bridge Links */}
             {bridgeEdges.length > 0 && (
-                <section className="space-y-1.5 border-t border-slate-200 pt-2.5 text-xs">
-                    <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                <section className="space-y-1.5 border-t border-slate-100 pt-3 text-xs">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-brand-800">
                         Cross-Building &amp; Portal Bridges ({bridgeEdges.length})
                     </h2>
-                    <div className="max-h-48 space-y-1 overflow-y-auto pr-0.5">
+                    <div className="max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
                         {bridgeEdges.map((edge) => {
                             const fromNode = allNodes.find((n) => n.id === edge.from_node_id);
                             const toNode = allNodes.find((n) => n.id === edge.to_node_id);
@@ -1185,10 +1185,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                     key={edge.id}
                                     type="button"
                                     onClick={() => onSelectEdge?.(edge.id)}
-                                    className={`w-full rounded border px-2 py-1 text-left text-[11px] transition ${
+                                    className={`w-full rounded-xl border px-2.5 py-1.5 text-left text-[11px] transition ${
                                         active
-                                            ? 'border-sky-500 bg-sky-50 text-sky-950'
-                                            : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                                            ? 'border-brand-600 bg-brand-50 text-brand-900'
+                                            : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-brand-200 hover:bg-brand-50/40'
                                     }`}
                                 >
                                     <div className="flex items-center justify-between gap-1 font-semibold">
@@ -1196,7 +1196,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                             #{edge.id} [{edge.edge_type}]
                                         </span>
                                         <span
-                                            className={`rounded px-1 py-0.5 text-[9px] ${
+                                            className={`rounded-full px-1.5 py-0.5 text-[9px] ${
                                                 edge.is_verified
                                                     ? 'bg-emerald-100 text-emerald-800'
                                                     : 'bg-amber-100 text-amber-900'

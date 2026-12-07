@@ -28,6 +28,45 @@ const TOOLS: { id: EditorToolMode; label: string; hint: string }[] = [
     { id: 'draw_polygon', label: 'Draw Room Polygon', hint: 'Click polygon vertices around a room, then save' },
 ];
 
+function WorkspaceToolIcon({ toolId }: { toolId: EditorToolMode }) {
+    const cls = 'h-3.5 w-3.5 shrink-0';
+    switch (toolId) {
+        case 'select':
+            return (
+                <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 3l14 9-6 2-3 6-5-17z" />
+                </svg>
+            );
+        case 'calibrate':
+            return (
+                <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16L16 4l4 4L8 20H4v-4z" />
+                </svg>
+            );
+        case 'add_node':
+            return (
+                <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v3m0 12v3m9-9h-3M6 12H3" />
+                </svg>
+            );
+        case 'connect_edge':
+            return (
+                <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                    <circle cx="6" cy="18" r="2.5" />
+                    <circle cx="18" cy="6" r="2.5" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 16l8-8" />
+                </svg>
+            );
+        case 'draw_polygon':
+            return (
+                <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 7l7-3 7 5-2 10H7L5 7z" />
+                </svg>
+            );
+    }
+}
+
 export const MapEditorWorkspace: React.FC = () => {
     const userRole =
         (typeof document !== 'undefined'
@@ -53,6 +92,8 @@ export const MapEditorWorkspace: React.FC = () => {
     const [pendingEdgeFromNodeId, setPendingEdgeFromNodeId] = useState<number | null>(null);
     const [highlightedEdgeIds, setHighlightedEdgeIds] = useState<number[]>([]);
     const [imageBustToken, setImageBustToken] = useState<number>(Date.now());
+    const [editorViewMode, setEditorViewMode] = useState<'floor_plan' | 'kiosk'>('floor_plan');
+    const [showFloorPlanUnderneath, setShowFloorPlanUnderneath] = useState<boolean>(false);
 
     const [nodeDefaults, setNodeDefaults] = useState<NodeToolDefaults>({
         nodeType: 'hallway',
@@ -439,19 +480,18 @@ export const MapEditorWorkspace: React.FC = () => {
     const activeToolMeta = TOOLS.find((t) => t.id === toolMode);
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-4">
             {/* Workspace Header + Tool Strip */}
-            <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
-                <div>
-                    <h1 className="text-base font-bold text-slate-900">
-                        FindMonarchs Floor-Plan Viewer &amp; Map Editor
-                    </h1>
-                    <p className="text-xs text-slate-600">
-                        Draft edits remain <strong>UNVERIFIED</strong> until explicitly confirmed per D-2.
+            <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
+                <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <h1 className="text-lg font-bold text-slate-900">
+                            Map Editor Workspace
+                        </h1>
                         <span
-                            className={`ml-2 inline-block rounded px-2 py-0.5 text-[11px] font-semibold ${
+                            className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                 canPublish
-                                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                                    ? 'border border-brand-200 bg-brand-50 text-brand-800'
                                     : 'border border-amber-200 bg-amber-50 text-amber-900'
                             }`}
                         >
@@ -459,10 +499,13 @@ export const MapEditorWorkspace: React.FC = () => {
                                 ? 'Administrator — Publish Enabled'
                                 : 'Map Editor (Draft Only — Administrator Required to Publish)'}
                         </span>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                        Draft edits remain <strong className="text-brand-800">UNVERIFIED</strong> until explicitly confirmed per D-2.
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-brand-100 bg-brand-50/60 p-1.5">
                     {TOOLS.map((tool) => (
                         <button
                             key={tool.id}
@@ -473,13 +516,14 @@ export const MapEditorWorkspace: React.FC = () => {
                                 setPendingEdgeFromNodeId(null);
                             }}
                             title={tool.hint}
-                            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
                                 toolMode === tool.id
-                                    ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
-                                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40'
+                                    ? 'bg-brand-700 text-white shadow-xs'
+                                    : 'bg-white text-slate-700 border border-slate-200 hover:border-brand-300 hover:text-brand-800 disabled:opacity-40'
                             }`}
                         >
-                            {tool.label}
+                            <WorkspaceToolIcon toolId={tool.id} />
+                            <span>{tool.label}</span>
                         </button>
                     ))}
                 </div>
@@ -488,16 +532,16 @@ export const MapEditorWorkspace: React.FC = () => {
             {/* Feedback & Active Hint */}
             {(errorBanner || statusBanner || activeToolMeta) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="rounded-md bg-slate-100 px-3 py-1.5 text-slate-700">
-                        <strong className="text-slate-900">{activeToolMeta?.label}:</strong> {activeToolMeta?.hint}
+                    <div className="rounded-xl border border-brand-100 bg-brand-50/70 px-3.5 py-2 text-brand-900">
+                        <strong className="font-bold text-brand-900">{activeToolMeta?.label}:</strong> {activeToolMeta?.hint}
                     </div>
                     {errorBanner && (
-                        <div className="rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5 font-medium text-rose-800">
+                        <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 font-medium text-rose-800">
                             {errorBanner}
                         </div>
                     )}
                     {statusBanner && (
-                        <div className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-medium text-emerald-800">
+                        <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 font-medium text-emerald-800">
                             {statusBanner}
                         </div>
                     )}
@@ -505,7 +549,7 @@ export const MapEditorWorkspace: React.FC = () => {
             )}
 
             {/* Main 3-Column Editor Shell */}
-            <div className="grid gap-3 lg:grid-cols-[280px_minmax(0,1fr)_320px]" style={{ minHeight: '600px' }}>
+            <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)_320px]" style={{ minHeight: '600px' }}>
                 <HierarchyPanel
                     versions={versions}
                     activeVersion={activeVersion}
@@ -558,6 +602,12 @@ export const MapEditorWorkspace: React.FC = () => {
                     }}
                     onViewHistory={() =>
                         setRequestedDockTab((prev) => ({ tab: 'history', nonce: (prev?.nonce ?? 0) + 1 }))
+                    }
+                    onOpenVerification={() =>
+                        setRequestedDockTab((prev) => ({ tab: 'verification', nonce: (prev?.nonce ?? 0) + 1 }))
+                    }
+                    onOpenValidation={() =>
+                        setRequestedDockTab((prev) => ({ tab: 'validation', nonce: (prev?.nonce ?? 0) + 1 }))
                     }
                     onDeleteSampleData={async (versionId) => {
                         setBusy(true);
@@ -654,26 +704,99 @@ export const MapEditorWorkspace: React.FC = () => {
                     }
                 />
 
-                <FloorPlanViewer
-                    floor={activeCanvasFloor}
-                    imageUrl={floorImageUrl}
-                    rooms={floorRooms}
-                    nodes={floorNodes}
-                    edges={floorEdges}
-                    kiosks={floorKiosks}
-                    toolMode={toolMode}
-                    selectedEntity={selectedEntity}
-                    draftPolygon={draftPolygon}
-                    pendingEdgeFromNodeId={pendingEdgeFromNodeId}
-                    calibPointA={calibPointA}
-                    calibPointB={calibPointB}
-                    highlightedEdgeIds={highlightedEdgeIds}
-                    onSelectEntity={setSelectedEntity}
-                    onCanvasClick={handleCanvasClick}
-                    onNodeClick={handleNodeClick}
-                    onNodeMove={handleNodeMove}
-                    onCompletePolygon={() => notifySuccess('Polygon loop closed visually — fill Room details on right and click Save Room.')}
-                />
+                <div className="flex min-w-0 flex-col gap-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EDE9FE] bg-white px-3.5 py-2.5 shadow-xs">
+                        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Editor map view mode">
+                            <button
+                                type="button"
+                                onClick={() => setEditorViewMode('kiosk')}
+                                className={`inline-flex h-[44px] min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold transition ${
+                                    editorViewMode === 'kiosk'
+                                        ? 'bg-[#5B21B6] text-white shadow-xs'
+                                        : 'bg-[#F3EEFF] text-[#5B21B6] hover:bg-[#EDE9FE]'
+                                }`}
+                            >
+                                <span aria-hidden="true">🗺️</span>
+                                <span>Kiosk View</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setEditorViewMode('floor_plan')}
+                                className={`inline-flex h-[44px] min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold transition ${
+                                    editorViewMode === 'floor_plan'
+                                        ? 'bg-[#5B21B6] text-white shadow-xs'
+                                        : 'bg-[#F3EEFF] text-[#5B21B6] hover:bg-[#EDE9FE]'
+                                }`}
+                            >
+                                <span aria-hidden="true">📐</span>
+                                <span>Floor Plan</span>
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={showFloorPlanUnderneath}
+                            disabled={editorViewMode !== 'kiosk'}
+                            onClick={() => setShowFloorPlanUnderneath((prev) => !prev)}
+                            title={
+                                editorViewMode === 'kiosk'
+                                    ? 'Show the original floor-plan image at 25% opacity beneath pastel rooms'
+                                    : 'Switch to Kiosk View to preview the floor plan underneath'
+                            }
+                            className={`inline-flex h-[40px] items-center gap-2.5 rounded-xl border px-3 text-xs font-bold transition ${
+                                editorViewMode !== 'kiosk'
+                                    ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
+                                    : showFloorPlanUnderneath
+                                      ? 'border-[#5B21B6] bg-[#F3EEFF] text-[#3B0764]'
+                                      : 'border-[#EDE9FE] bg-white text-[#5B21B6] hover:bg-[#F5F2FF]'
+                            }`}
+                        >
+                            <span
+                                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                                    editorViewMode !== 'kiosk'
+                                        ? 'bg-slate-200'
+                                        : showFloorPlanUnderneath
+                                          ? 'bg-[#5B21B6]'
+                                          : 'bg-[#DDD6FE]'
+                                }`}
+                            >
+                                <span
+                                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                                        showFloorPlanUnderneath ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                                    }`}
+                                />
+                            </span>
+                            <span>Show floor plan underneath</span>
+                        </button>
+                    </div>
+
+                    <div className="min-h-0 flex-1">
+                        <FloorPlanViewer
+                            floor={activeCanvasFloor}
+                            imageUrl={floorImageUrl}
+                            rooms={floorRooms}
+                            nodes={floorNodes}
+                            edges={floorEdges}
+                            kiosks={floorKiosks}
+                            toolMode={toolMode}
+                            selectedEntity={selectedEntity}
+                            draftPolygon={draftPolygon}
+                            pendingEdgeFromNodeId={pendingEdgeFromNodeId}
+                            calibPointA={calibPointA}
+                            calibPointB={calibPointB}
+                            highlightedEdgeIds={highlightedEdgeIds}
+                            cleanMode={editorViewMode === 'kiosk'}
+                            underlayOpacity={editorViewMode === 'kiosk' && showFloorPlanUnderneath ? 0.25 : 0}
+                            showLegend={editorViewMode === 'kiosk'}
+                            onSelectEntity={setSelectedEntity}
+                            onCanvasClick={handleCanvasClick}
+                            onNodeClick={handleNodeClick}
+                            onNodeMove={handleNodeMove}
+                            onCompletePolygon={() => notifySuccess('Polygon loop closed visually — fill Room details on right and click Save Room.')}
+                        />
+                    </div>
+                </div>
 
                 <InspectorPanel
                     isDraftEditable={Boolean(isDraftEditable)}

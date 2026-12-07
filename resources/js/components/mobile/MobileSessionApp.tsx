@@ -12,6 +12,27 @@ interface MobileSessionAppProps {
     bootstrap: MobileNavBootstrap;
 }
 
+const MOBILE_LOWER_WORDS = new Set(['of', 'the', 'and', 'for', 'in', 'on', 'at', 'to', 'a', 'an']);
+const MOBILE_ACRONYMS = new Set(['HR', 'CR', 'OSAD', 'SISC', 'IT', 'PE', 'AV', 'TV', 'ID', 'QR', 'STEM', 'ABM', 'HUMSS']);
+
+function formatMobileDisplayName(value: string): string {
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    const isAllCaps = trimmed === trimmed.toUpperCase() && /[A-Z]/.test(trimmed);
+    if (!isAllCaps) return trimmed;
+    return trimmed
+        .split(/(\s+|\/|-|\(|\))/)
+        .map((part, idx) => {
+            if (!/[A-Za-z]/.test(part)) return part;
+            const upper = part.toUpperCase();
+            if (MOBILE_ACRONYMS.has(upper)) return upper;
+            const lower = part.toLowerCase();
+            if (idx > 0 && MOBILE_LOWER_WORDS.has(lower)) return lower;
+            return lower.charAt(0).toUpperCase() + lower.slice(1);
+        })
+        .join('');
+}
+
 export const MobileSessionApp: React.FC<MobileSessionAppProps> = ({ bootstrap }) => {
     const [sessionState, setSessionState] = useState<MobileNavBootstrap>(bootstrap);
     const [busy, setBusy] = useState(false);
@@ -97,23 +118,29 @@ export const MobileSessionApp: React.FC<MobileSessionAppProps> = ({ bootstrap })
 
     if (sessionState.state !== 'active' || !sessionState.route || !sessionState.token) {
         return (
-            <div className="mx-auto max-w-lg px-4 py-12">
-                <div className="space-y-4 rounded-2xl border-2 border-slate-200 bg-white p-6 text-center shadow-sm">
-                    <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-950">
-                        {sessionState.state === 'expired' ? 'Navigation Link Closed' : 'Invalid Link'}
+            <div className="mx-auto max-w-lg px-5 py-14">
+                <div className="space-y-5 rounded-3xl border border-[#EDE9FE] bg-white p-8 text-center shadow-[0_12px_32px_-8px_rgba(91,33,182,0.18)]">
+                    <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl border border-[#EDE9FE] bg-white p-1.5 shadow-sm">
+                        <img
+                            src="/images/logo.jpg"
+                            alt="School Logo"
+                            className="h-full w-full rounded-xl object-cover"
+                        />
+                    </div>
+                    <span className="inline-block rounded-full bg-[#FBBF24] px-4 py-1 text-sm font-extrabold text-[#3B0764]">
+                        {sessionState.state === 'expired' ? 'Directions Ended' : 'Link Unavailable'}
                     </span>
-                    <h1 className="text-xl font-extrabold text-slate-950">
-                        FindMonarchs Guided Walk Unavailable
+                    <h1 className="text-2xl font-extrabold text-[#3B0764]">
+                        Route Unavailable
                     </h1>
-                    <p className="text-sm font-medium text-slate-700">
-                        {sessionState.message ??
-                            'This navigation session has ended or passed the strict 8-hour limit.'}
+                    <p className="text-lg font-medium text-slate-600">
+                        {sessionState.message ?? 'This route link has ended.'}
                     </p>
                     <a
                         href="/"
-                        className="inline-flex min-h-12 items-center justify-center rounded-xl bg-slate-950 px-5 text-sm font-extrabold text-white"
+                        className="inline-flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-[#5B21B6] px-6 text-lg font-extrabold text-white shadow-sm transition hover:bg-[#4C1D95]"
                     >
-                        Start New Campus Search
+                        Start New Search
                     </a>
                 </div>
             </div>
@@ -244,75 +271,85 @@ export const MobileSessionApp: React.FC<MobileSessionAppProps> = ({ bootstrap })
     };
 
     return (
-        <div className="mx-auto max-w-5xl space-y-3 px-3 py-3">
+        <div className="mx-auto max-w-full space-y-4 overflow-x-hidden px-4 py-4 text-sm lg:max-w-5xl lg:space-y-5 lg:text-lg">
             {/* Persistent Always-Reachable Mobile Header */}
-            <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-white shadow-md">
-                <div>
-                    <div className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
-                        <span>Mobile Guided Walk</span>
-                        <span>·</span>
-                        <span>Pinned Map v{sessionState.route.version_number}</span>
+            <header className="sticky top-2 z-20 flex flex-col gap-2.5 rounded-3xl bg-gradient-to-r from-[#3B0764] via-[#5B21B6] to-[#7C3AED] px-4 py-3 text-white shadow-[0_12px_32px_-8px_rgba(91,33,182,0.35)] lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-5 lg:py-4">
+                <div className="flex min-w-0 items-center gap-3 lg:gap-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-md lg:h-14 lg:w-14 lg:rounded-2xl">
+                        <img
+                            src="/images/logo.jpg"
+                            alt="School Logo"
+                            className="h-full w-full rounded-lg object-cover lg:rounded-xl"
+                        />
                     </div>
-                    <h1 className="text-base font-extrabold">FindMonarchs Step-by-Step Guide</h1>
-                    <p className="text-[11px] font-medium text-slate-300">
-                        No GPS used · Expires cleanly at {expiresText}
-                    </p>
+                    <div className="min-w-0">
+                        <h1 className="text-lg font-extrabold tracking-tight text-white lg:text-2xl">
+                            Your Directions
+                        </h1>
+                        <p className="truncate text-xs font-medium text-purple-100 lg:text-base">
+                            Active until {expiresText}
+                        </p>
+                    </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto lg:flex-wrap lg:items-center lg:gap-2.5">
                     <button
                         type="button"
                         disabled={busy}
                         onClick={() => setShowAddStop((v) => !v)}
-                        className="min-h-11 rounded-xl bg-sky-600 px-3.5 text-xs font-extrabold text-white hover:bg-sky-500"
+                        className="h-10 min-h-[40px] rounded-xl border-2 border-white/30 bg-white/15 px-3 text-sm font-extrabold text-white transition hover:bg-white/25 active:scale-[0.98] lg:h-auto lg:min-h-[56px] lg:rounded-2xl lg:px-5 lg:text-lg"
                     >
-                        {showAddStop ? 'Close Stop Search' : '+ Add Stop'}
+                        {showAddStop ? 'Close' : '+ Add Stop'}
                     </button>
                     <button
                         type="button"
                         disabled={busy}
                         onClick={() => setShowEndConfirm(true)}
-                        className="min-h-11 rounded-xl border-2 border-rose-400 bg-rose-600 px-3.5 text-xs font-extrabold text-white hover:bg-rose-500"
+                        className="h-10 min-h-[40px] rounded-xl bg-[#FBBF24] px-3 text-sm font-extrabold text-[#3B0764] shadow-sm transition hover:bg-amber-300 active:scale-[0.98] lg:h-auto lg:min-h-[56px] lg:rounded-2xl lg:px-5 lg:text-lg"
                     >
-                        End Session
+                        End
                     </button>
                 </div>
             </header>
 
             {errorMessage && (
-                <div className="rounded-xl border-2 border-rose-400 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-900">
+                <div className="rounded-3xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-900 lg:px-5 lg:py-3.5 lg:text-lg">
                     {errorMessage}
                 </div>
             )}
 
             {showAddStop && (
-                <section className="space-y-2 rounded-2xl border-2 border-sky-400 bg-sky-50 p-3 shadow-sm">
-                    <div className="text-xs font-extrabold text-sky-950">
-                        Add Next Campus Destination (stays pinned to Map v{sessionState.route.version_number})
+                <section className="space-y-3 rounded-3xl border border-[#EDE9FE] bg-white p-4 shadow-[0_10px_30px_-8px_rgba(91,33,182,0.12)] lg:p-5">
+                    <div className="text-lg font-extrabold text-[#3B0764] lg:text-xl">
+                        Add Another Stop
                     </div>
                     <input
                         type="search"
-                        placeholder="Search room #, office, restroom, Clinic..."
+                        placeholder="Search room, office, or restroom..."
                         value={followUpQuery}
                         onChange={(e) => setFollowUpQuery(e.target.value)}
-                        className="min-h-12 w-full rounded-xl border-2 border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
+                        className="h-12 min-h-[48px] w-full rounded-2xl border-2 border-[#EDE9FE] bg-[#F5F2FF]/60 px-4 text-base font-semibold text-[#3B0764] placeholder:text-brand-400 focus:border-[#5B21B6] focus:bg-white focus:outline-none lg:min-h-[56px] lg:text-lg"
                     />
-                    <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                    <div className="max-h-60 space-y-2.5 overflow-y-auto pr-1">
                         {followUpRooms.map((r) => (
                             <button
                                 key={r.id}
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleAddDestination(r.id)}
-                                className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs hover:border-sky-600"
+                                className="flex min-h-[52px] w-full items-center justify-between gap-2.5 rounded-2xl border border-[#EDE9FE] bg-[#F5F2FF]/60 px-3.5 py-2.5 text-left transition hover:border-[#7C3AED] hover:bg-[#EDE9FE] active:scale-[0.98] lg:min-h-[60px] lg:gap-3 lg:px-4 lg:py-3"
                             >
-                                <div>
-                                    <div className="font-extrabold text-slate-950">{r.name}</div>
-                                    <div className="text-[11px] font-bold text-sky-900">
-                                        {r.building_name} · {r.floor_name}
+                                <div className="min-w-0 flex-1">
+                                    <div className="break-words text-base font-bold text-[#3B0764] lg:text-lg lg:font-extrabold">
+                                        {formatMobileDisplayName(r.name)}
+                                    </div>
+                                    <div className="text-xs font-semibold text-[#5B21B6] lg:text-base">
+                                        {formatMobileDisplayName(r.building_name)} · {formatMobileDisplayName(r.floor_name)}
                                     </div>
                                 </div>
-                                <span className="font-extrabold text-sky-700">+ Append</span>
+                                <span className="shrink-0 rounded-xl bg-[#5B21B6] px-3 py-1.5 text-xs font-extrabold text-white lg:rounded-2xl lg:px-4 lg:py-2 lg:text-base">
+                                    + Add
+                                </span>
                             </button>
                         ))}
                     </div>
@@ -332,50 +369,49 @@ export const MobileSessionApp: React.FC<MobileSessionAppProps> = ({ bootstrap })
                 busy={busy}
             />
 
-            {/* "Need help?" GPS-Free Location Picker Modal */}
+            {/* "Need help?" Location Picker Modal */}
             {showNeedHelpModal && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-[#2E1065]/60 p-4 backdrop-blur-sm"
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="need-help-title"
                 >
-                    <div className="flex max-h-[85vh] w-full max-w-lg flex-col gap-3 rounded-2xl border-2 border-amber-400 bg-white p-5 shadow-2xl">
-                        <div className="flex items-start justify-between gap-2">
+                    <div className="flex max-h-[85vh] w-full max-w-lg flex-col gap-4 rounded-3xl border border-[#EDE9FE] bg-white p-6 shadow-2xl">
+                        <div className="flex items-start justify-between gap-3">
                             <div>
-                                <h2 id="need-help-title" className="text-lg font-extrabold text-slate-950">
-                                    Need Help? Pick Where You Are Now
+                                <h2 id="need-help-title" className="text-2xl font-extrabold text-[#3B0764]">
+                                    Where are you now?
                                 </h2>
-                                <p className="text-xs font-medium text-slate-600">
-                                    Select the nearest room sign, lobby, elevator, or campus landmark to recalculate your
-                                    route (no GPS used).
+                                <p className="mt-1 text-base font-medium text-[#5B21B6]/80">
+                                    Tap a nearby room or landmark
                                 </p>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setShowNeedHelpModal(false)}
-                                className="min-h-10 rounded-lg border border-slate-300 px-3 text-xs font-bold text-slate-800"
+                                className="min-h-[56px] min-w-[56px] rounded-2xl border-2 border-[#EDE9FE] bg-[#F5F2FF] px-4 text-lg font-extrabold text-[#3B0764]"
                             >
-                                Close
+                                ✕
                             </button>
                         </div>
 
                         <input
                             type="search"
-                            placeholder="Filter by building, floor, elevator, entrance..."
+                            placeholder="Search building, floor, or room..."
                             value={relocateQuery}
                             onChange={(e) => setRelocateQuery(e.target.value)}
-                            className="min-h-12 w-full rounded-xl border-2 border-slate-300 px-3 text-sm font-semibold text-slate-950"
+                            className="min-h-[56px] w-full rounded-2xl border-2 border-[#EDE9FE] bg-[#F5F2FF]/60 px-4 text-lg font-semibold text-[#3B0764] focus:border-[#5B21B6] focus:bg-white focus:outline-none"
                         />
 
-                        <div className="flex-1 space-y-1.5 overflow-y-auto pr-1">
+                        <div className="flex-1 space-y-2.5 overflow-y-auto pr-1">
                             {loadingLocations ? (
-                                <div className="py-8 text-center text-xs font-bold text-slate-500">
-                                    Loading verified campus landmarks...
+                                <div className="py-10 text-center text-lg font-bold text-[#5B21B6]">
+                                    Loading places...
                                 </div>
                             ) : filteredLocations.length === 0 ? (
-                                <div className="py-8 text-center text-xs font-bold text-slate-500">
-                                    No matching verified location found.
+                                <div className="py-10 text-center text-lg font-bold text-slate-500">
+                                    No places found
                                 </div>
                             ) : (
                                 filteredLocations.map((loc) => (
@@ -384,16 +420,20 @@ export const MobileSessionApp: React.FC<MobileSessionAppProps> = ({ bootstrap })
                                         type="button"
                                         disabled={busy}
                                         onClick={() => void handleRelocateFromNode(loc.id)}
-                                        className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left hover:border-sky-600 hover:bg-sky-50"
+                                        className="flex min-h-[64px] w-full items-center justify-between gap-3 rounded-2xl border border-[#EDE9FE] bg-[#F5F2FF]/60 px-4 py-3 text-left transition hover:border-[#7C3AED] hover:bg-[#EDE9FE] active:scale-[0.98]"
                                     >
                                         <div>
-                                            <div className="text-xs font-extrabold text-slate-950">{loc.label}</div>
-                                            <div className="text-[11px] font-bold text-sky-900">
-                                                {loc.is_outdoor ? 'Campus Outdoors' : `${loc.building_name} · ${loc.floor_name}`}
+                                            <div className="text-lg font-extrabold text-[#3B0764]">
+                                                {formatMobileDisplayName(loc.label)}
+                                            </div>
+                                            <div className="text-base font-semibold text-[#5B21B6]">
+                                                {loc.is_outdoor
+                                                    ? 'Outdoors'
+                                                    : `${formatMobileDisplayName(loc.building_name)} · ${formatMobileDisplayName(loc.floor_name)}`}
                                             </div>
                                         </div>
-                                        <span className="shrink-0 rounded bg-sky-700 px-2.5 py-1 text-[11px] font-extrabold text-white">
-                                            Reroute Here
+                                        <span className="shrink-0 rounded-2xl bg-[#5B21B6] px-4 py-2 text-base font-extrabold text-white">
+                                            Go Here
                                         </span>
                                     </button>
                                 ))
@@ -406,34 +446,34 @@ export const MobileSessionApp: React.FC<MobileSessionAppProps> = ({ bootstrap })
             {/* End Session Confirmation Modal */}
             {showEndConfirm && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-[#2E1065]/60 p-5 backdrop-blur-sm"
                     role="alertdialog"
                     aria-modal="true"
                     aria-labelledby="end-session-title"
                 >
-                    <div className="w-full max-w-md space-y-4 rounded-2xl border-2 border-rose-400 bg-white p-6 text-center shadow-2xl">
-                        <h2 id="end-session-title" className="text-xl font-extrabold text-slate-950">
-                            End Guided Navigation?
+                    <div className="w-full max-w-md space-y-5 rounded-3xl border border-[#EDE9FE] bg-white p-7 text-center shadow-2xl">
+                        <h2 id="end-session-title" className="text-2xl font-extrabold text-[#3B0764]">
+                            End directions?
                         </h2>
-                        <p className="text-sm font-medium text-slate-700">
-                            This navigation link will stop working immediately and cannot be reopened.
+                        <p className="text-lg font-medium text-slate-600">
+                            This route link will close.
                         </p>
                         <div className="grid grid-cols-2 gap-3 pt-1">
                             <button
                                 type="button"
                                 disabled={busy}
                                 onClick={() => setShowEndConfirm(false)}
-                                className="min-h-12 rounded-xl border-2 border-slate-300 bg-white text-sm font-extrabold text-slate-900"
+                                className="min-h-[56px] rounded-2xl border-2 border-[#EDE9FE] bg-[#F5F2FF] text-lg font-extrabold text-[#3B0764] transition hover:bg-[#EDE9FE]"
                             >
-                                Keep Walking
+                                Keep Going
                             </button>
                             <button
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void confirmEndSessionNow()}
-                                className="min-h-12 rounded-xl bg-rose-600 text-sm font-extrabold text-white hover:bg-rose-700"
+                                className="min-h-[56px] rounded-2xl bg-rose-600 text-lg font-extrabold text-white transition hover:bg-rose-700"
                             >
-                                Yes, End Walk
+                                Yes, End
                             </button>
                         </div>
                     </div>

@@ -33,6 +33,8 @@ export interface FloorPlanViewerProps {
     youAreHereNodeId?: number | null;
     showLegend?: boolean;
     readOnly?: boolean;
+    cleanMode?: boolean;
+    underlayOpacity?: number;
     initialLayers?: Partial<ViewerLayerVisibility>;
     onSelectEntity: (entity: SelectedEntity) => void;
     onRoomClick?: (room: RoomRecord) => void;
@@ -61,6 +63,237 @@ interface RoomLabelPlacement {
     anchorX: number;
     anchorY: number;
     showLeader: boolean;
+}
+
+const CLEAN_LOWER_WORDS = new Set(['of', 'the', 'and', 'for', 'in', 'on', 'at', 'to', 'a', 'an']);
+const CLEAN_ACRONYMS = new Set(['HR', 'CR', 'OSAD', 'SISC', 'IT', 'PE', 'AV', 'TV', 'ID', 'QR', 'STEM', 'ABM', 'HUMSS']);
+
+function formatCleanViewerName(value: string): string {
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    const isAllCaps = trimmed === trimmed.toUpperCase() && /[A-Z]/.test(trimmed);
+    if (!isAllCaps) return trimmed;
+    return trimmed
+        .split(/(\s+|\/|-|\(|\))/)
+        .map((part, idx) => {
+            if (!/[A-Za-z]/.test(part)) return part;
+            const upper = part.toUpperCase();
+            if (CLEAN_ACRONYMS.has(upper)) return upper;
+            const lower = part.toLowerCase();
+            if (idx > 0 && CLEAN_LOWER_WORDS.has(lower)) return lower;
+            return lower.charAt(0).toUpperCase() + lower.slice(1);
+        })
+        .join('');
+}
+
+interface PastelCategoryStyle {
+    key: string;
+    label: string;
+    fill: string;
+    textColor: string;
+}
+
+function getPastelRoomStyle(category: string): PastelCategoryStyle {
+    const cat = category.trim().toLowerCase();
+    if (cat === 'office') {
+        return { key: 'office', label: 'Office', fill: '#C7D2FE', textColor: '#3B0764' };
+    }
+    if (cat === 'facility' || cat === 'conference' || cat === 'auditorium') {
+        return { key: 'facility', label: 'Facilities', fill: '#DDD6FE', textColor: '#3B0764' };
+    }
+    if (cat === 'restroom') {
+        return { key: 'restroom', label: 'Restroom', fill: '#BFE6D9', textColor: '#3B0764' };
+    }
+    if (cat === 'library' || cat === 'study') {
+        return { key: 'library', label: 'Library & Study', fill: '#FDE68A', textColor: '#3B0764' };
+    }
+    if (cat === 'classroom' || cat === 'laboratory') {
+        return { key: 'classroom', label: 'Classroom & Lab', fill: '#FED7AA', textColor: '#3B0764' };
+    }
+    if (cat === 'clinic') {
+        return { key: 'clinic', label: 'Clinic', fill: '#BAE6FD', textColor: '#3B0764' };
+    }
+    if (cat === 'landmark') {
+        return { key: 'landmark', label: 'Landmark', fill: '#BBF7D0', textColor: '#3B0764' };
+    }
+    if (cat === 'storage' || cat === 'utility') {
+        return { key: 'utility', label: 'Utility & Storage', fill: '#E5E7EB', textColor: '#6B7280' };
+    }
+    return { key: 'other', label: 'Common Area', fill: '#F3E8FF', textColor: '#3B0764' };
+}
+
+function formatCategoryWord(category: string): string {
+    const trimmed = category.trim().toLowerCase();
+    if (!trimmed) return 'Other';
+    return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
+function isPointInPolygon(px: number, py: number, pts: [number, number][]): boolean {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, yi] = pts[i];
+        const [xj, yj] = pts[j];
+        const intersect =
+            yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi || 1e-9) + xi;
+        if (intersect) inside = !inside;
+    }
+    return inside;
+}
+
+function computeHorizontalSpanAtY(y: number, pts: [number, number][]): number | null {
+    const xs: number[] = [];
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[j];
+        if ((y1 <= y && y2 > y) || (y2 <= y && y1 > y)) {
+            xs.push(x1 + ((y - y1) * (x2 - x1)) / (y2 - y1));
+        }
+    }
+    if (xs.length < 2) return null;
+    xs.sort((a, b) => a - b);
+    let bestSpan = 0;
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+        bestSpan = Math.max(bestSpan, xs[k + 1] - xs[k]);
+    }
+    return bestSpan > 0 ? bestSpan : null;
+}
+
+function computeVerticalSpanAtX(x: number, pts: [number, number][]): number | null {
+    const ys: number[] = [];
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[j];
+        if ((x1 <= x && x2 > x) || (x2 <= x && x1 > x)) {
+            ys.push(y1 + ((x - x1) * (y2 - y1)) / (x2 - x1));
+        }
+    }
+    if (ys.length < 2) return null;
+    ys.sort((a, b) => a - b);
+    let bestSpan = 0;
+    for (let k = 0; k + 1 < ys.length; k += 2) {
+        bestSpan = Math.max(bestSpan, ys[k + 1] - ys[k]);
+    }
+    return bestSpan > 0 ? bestSpan : null;
+}
+
+function tryWrapTwoLinesExact(text: string, maxChars: number): string[] | null {
+    if (text.length <= maxChars) return [text];
+    const words = text.split(/\s+/).filter(Boolean);
+    if (words.length <= 1) return null;
+    let line1 = '';
+    let idx = 0;
+    while (idx < words.length) {
+        const next = line1 ? `${line1} ${words[idx]}` : words[idx];
+        if (next.length <= maxChars) {
+            line1 = next;
+            idx += 1;
+        } else {
+            break;
+        }
+    }
+    if (!line1) return null;
+    const line2 = words.slice(idx).join(' ');
+    if (!line2 || line2.length > maxChars) return null;
+    return [line1, line2];
+}
+
+interface PastelBlockLabel {
+    lines: string[];
+    fontSize: number;
+    lineHeight: number;
+    centerX: number;
+    centerY: number;
+    fullText: string;
+}
+
+function computePastelBlockLabel(room: RoomRecord): PastelBlockLabel | null {
+    const pts = room.hotspot_polygon_json ?? [];
+    if (pts.length < 3) return null;
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let sumX = 0;
+    let sumY = 0;
+    for (const [px, py] of pts) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+        sumX += px;
+        sumY += py;
+    }
+
+    const boxW = maxX - minX;
+    const boxH = maxY - minY;
+    if (boxW < 16 || boxH < 14) return null;
+
+    const boxMidX = (minX + maxX) / 2;
+    const boxMidY = (minY + maxY) / 2;
+    const avgX = sumX / pts.length;
+    const avgY = sumY / pts.length;
+    const hx = toNumber(room.hotspot_x);
+    const hy = toNumber(room.hotspot_y);
+
+    let centerX = boxMidX;
+    let centerY = boxMidY;
+    if (!isPointInPolygon(centerX, centerY, pts)) {
+        if (isPointInPolygon(avgX, avgY, pts)) {
+            centerX = avgX;
+            centerY = avgY;
+        } else if (hx > 0 || hy > 0) {
+            centerX = hx;
+            centerY = hy;
+        }
+    }
+
+    const spanW = computeHorizontalSpanAtY(centerY, pts) ?? boxW;
+    const spanH = computeVerticalSpanAtX(centerX, pts) ?? boxH;
+    const padX = Math.min(14, Math.max(4, spanW * 0.16));
+    const padY = Math.min(12, Math.max(4, spanH * 0.16));
+    const availW = Math.max(4, spanW - padX);
+    const availH = Math.max(4, spanH - padY);
+
+    const fullText = room.name.trim().toUpperCase();
+    if (!fullText || availW < 14 || availH < 10) return null;
+
+    const charFactor = 0.67;
+    const sizes = [12, 11, 10, 9.2, 8.5, 7.8, 7.2, 6.6, 6, 5.5];
+    for (const fs of sizes) {
+        const lineHeight = fs * 1.18;
+        const maxChars = Math.floor(availW / (fs * charFactor));
+        if (maxChars < 3) continue;
+        const wrapped = tryWrapTwoLinesExact(fullText, maxChars);
+        if (wrapped && wrapped.length * lineHeight <= availH) {
+            return {
+                lines: wrapped,
+                fontSize: fs,
+                lineHeight,
+                centerX,
+                centerY,
+                fullText,
+            };
+        }
+    }
+
+    // Compact fallback at smallest readable size (clipped cleanly by polygon clipPath)
+    const fallbackFs = 5.5;
+    const fallbackMaxChars = Math.floor(availW / (fallbackFs * charFactor));
+    if (fallbackMaxChars < 3 || fallbackFs * 1.18 > availH) {
+        return null;
+    }
+    const lines = wrapLabelText(fullText, fallbackMaxChars);
+    const lineHeight = fallbackFs * 1.16;
+    const fittedLines = lines.length * lineHeight <= availH ? lines : [lines[0]];
+    return {
+        lines: fittedLines,
+        fontSize: fallbackFs,
+        lineHeight,
+        centerX,
+        centerY,
+        fullText,
+    };
 }
 
 function wrapLabelText(text: string, maxCharsPerLine: number): string[] {
@@ -101,6 +334,7 @@ function wrapLabelText(text: string, maxCharsPerLine: number): string[] {
 function computeRoomLabelPlacements(
     rooms: RoomRecord[],
     readOnly: boolean,
+    cleanMode: boolean,
     highlightedRoomSet: Set<number>,
     selectedEntity: SelectedEntity,
     intrinsicWidth: number,
@@ -163,7 +397,8 @@ function computeRoomLabelPlacements(
         const prefix =
             (!readOnly && room.staff_only ? '[STAFF] ' : '') +
             (!readOnly && !room.is_verified ? '[DRAFT] ' : '');
-        const fullText = `${prefix}${room.room_number ? `${room.room_number} ` : ''}${room.name}`.trim();
+        const displayName = cleanMode ? formatCleanViewerName(room.name) : room.name;
+        const fullText = `${prefix}${room.room_number ? `${room.room_number} ` : ''}${displayName}`.trim();
 
         const prefMaxW = bounds ? Math.max(58, Math.min(128, bounds.maxX - bounds.minX - 6)) : 112;
         const maxChars = Math.max(10, Math.floor((prefMaxW - 10) / 4.7));
@@ -294,6 +529,8 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
     youAreHereNodeId = null,
     showLegend = false,
     readOnly = false,
+    cleanMode = false,
+    underlayOpacity = 0,
     initialLayers,
     onSelectEntity,
     onRoomClick,
@@ -495,13 +732,49 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
             computeRoomLabelPlacements(
                 rooms,
                 readOnly,
+                cleanMode,
                 highlightedRoomSet,
                 selectedEntity,
                 intrinsicWidth,
                 intrinsicHeight,
             ),
-        [rooms, readOnly, highlightedRoomSet, selectedEntity, intrinsicWidth, intrinsicHeight],
+        [rooms, readOnly, cleanMode, highlightedRoomSet, selectedEntity, intrinsicWidth, intrinsicHeight],
     );
+
+    const cleanBlockLabels = useMemo(() => {
+        const map = new Map<number, PastelBlockLabel>();
+        if (!cleanMode) return map;
+        for (const room of rooms) {
+            const placed = computePastelBlockLabel(room);
+            if (placed) {
+                map.set(room.id, placed);
+            }
+        }
+        return map;
+    }, [cleanMode, rooms]);
+
+    const cleanLegendItems = useMemo(() => {
+        if (!cleanMode) return [];
+        const grouped = new Map<string, { fill: string; categories: Set<string> }>();
+        for (const room of rooms) {
+            const style = getPastelRoomStyle(room.category);
+            const entry = grouped.get(style.key);
+            const catWord = formatCategoryWord(room.category);
+            if (entry) {
+                entry.categories.add(catWord);
+            } else {
+                grouped.set(style.key, {
+                    fill: style.fill,
+                    categories: new Set([catWord]),
+                });
+            }
+        }
+        return Array.from(grouped.entries()).map(([key, val]) => ({
+            key,
+            fill: val.fill,
+            label: Array.from(val.categories).join(' / '),
+        }));
+    }, [cleanMode, rooms]);
 
     const getEffectiveNodeCoords = useCallback(
         (node: NavNodeRecord): { x: number; y: number } => {
@@ -642,25 +915,49 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
     const pendingEdgeNode = pendingEdgeFromNodeId ? nodesById.get(pendingEdgeFromNodeId) : null;
 
     return (
-        <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-900 shadow-sm">
+        <div
+            className={`flex h-full flex-col overflow-hidden shadow-sm ${
+                readOnly
+                    ? 'rounded-3xl border border-[#EDE9FE] bg-white'
+                    : 'rounded-2xl border border-brand-200 bg-brand-900'
+            }`}
+        >
             {/* Top Viewer Bar: Zoom, Opacity, Layer Visibility, Scale Badge */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-100">
-                <div className="flex items-center gap-1.5">
+            <div
+                className={`flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2.5 text-sm ${
+                    readOnly
+                        ? 'border-[#EDE9FE] bg-white text-[#3B0764]'
+                        : 'border-brand-700 bg-brand-800 text-white'
+                }`}
+            >
+                <div className="flex items-center gap-2">
                     <button
                         type="button"
                         onClick={() => zoomCentered(1 / 1.2)}
-                        className="rounded border border-slate-600 bg-slate-700 px-2 py-1 font-medium hover:bg-slate-600"
+                        className={
+                            readOnly
+                                ? 'min-h-[40px] min-w-[40px] rounded-xl border-2 border-[#EDE9FE] bg-[#F5F2FF] px-2.5 py-1 text-lg font-extrabold text-[#5B21B6] transition hover:bg-[#EDE9FE] active:scale-[0.96] lg:min-h-[48px] lg:min-w-[48px] lg:rounded-2xl lg:px-3 lg:py-1.5 lg:text-2xl'
+                                : 'min-h-10 rounded-xl border border-brand-600 bg-brand-700 px-3 py-1.5 text-base font-bold text-white transition hover:bg-brand-600'
+                        }
                         title="Zoom Out"
                     >
                         −
                     </button>
-                    <span className="min-w-[54px] text-center font-mono text-[11px] text-slate-200">
+                    <span
+                        className={`min-w-[52px] text-center font-mono text-xs font-semibold lg:min-w-[58px] ${
+                            readOnly ? 'text-[#5B21B6]' : 'text-brand-100'
+                        }`}
+                    >
                         {Math.round(zoom * 100)}%
                     </span>
                     <button
                         type="button"
                         onClick={() => zoomCentered(1.2)}
-                        className="rounded border border-slate-600 bg-slate-700 px-2 py-1 font-medium hover:bg-slate-600"
+                        className={
+                            readOnly
+                                ? 'min-h-[40px] min-w-[40px] rounded-xl border-2 border-[#EDE9FE] bg-[#F5F2FF] px-2.5 py-1 text-lg font-extrabold text-[#5B21B6] transition hover:bg-[#EDE9FE] active:scale-[0.96] lg:min-h-[48px] lg:min-w-[48px] lg:rounded-2xl lg:px-3 lg:py-1.5 lg:text-2xl'
+                                : 'min-h-10 rounded-xl border border-brand-600 bg-brand-700 px-3 py-1.5 text-base font-bold text-white transition hover:bg-brand-600'
+                        }
                         title="Zoom In"
                     >
                         +
@@ -668,95 +965,111 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                     <button
                         type="button"
                         onClick={() => fitToViewport()}
-                        className="ml-1 rounded border border-slate-600 bg-slate-700 px-2.5 py-1 font-medium hover:bg-slate-600"
+                        className={
+                            readOnly
+                                ? 'ml-1 min-h-[40px] rounded-xl border-2 border-[#EDE9FE] bg-[#F5F2FF] px-3 py-1 text-sm font-bold text-[#5B21B6] transition hover:bg-[#EDE9FE] active:scale-[0.96] lg:min-h-[48px] lg:rounded-2xl lg:px-4 lg:py-1.5 lg:text-base'
+                                : 'ml-1 min-h-10 rounded-xl border border-brand-600 bg-brand-700 px-3.5 py-1.5 text-sm font-bold text-white transition hover:bg-brand-600'
+                        }
                         title="Fit drawing to viewport"
                     >
                         Fit
                     </button>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setZoom(1);
-                            setPan({ x: 16, y: 16 });
-                        }}
-                        className="rounded border border-slate-600 bg-slate-700 px-2.5 py-1 font-medium hover:bg-slate-600"
-                        title="Reset to 100% pixel scale"
-                    >
-                        1:1
-                    </button>
-
-                    <label className="ml-3 flex items-center gap-2 text-[11px] text-slate-300">
-                        <span>Drawing Opacity</span>
-                        <input
-                            type="range"
-                            min={10}
-                            max={100}
-                            value={Math.round(imageOpacity * 100)}
-                            onChange={(e) => setImageOpacity(Number(e.target.value) / 100)}
-                            className="w-20 accent-sky-400"
-                        />
-                        <span className="w-8 font-mono">{Math.round(imageOpacity * 100)}%</span>
-                    </label>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                        [
-                            ['rooms', 'Rooms'],
-                            ['nodes', 'Nodes'],
-                            ['edges', 'Edges'],
-                            ...(!readOnly ? [['kiosks', 'Kiosks'], ['unverifiedHighlight', 'Draft Halos']] : []),
-                            ['labels', 'Labels'],
-                        ] as [keyof ViewerLayerVisibility, string][]
-                    ).map(([key, label]) => (
+                    {!readOnly && (
                         <button
-                            key={key}
                             type="button"
-                            onClick={() => setLayers((prev) => ({ ...prev, [key]: !prev[key] }))}
-                            className={`rounded border px-2 py-1 text-[11px] transition ${
-                                layers[key]
-                                    ? 'border-sky-500 bg-sky-600/30 text-sky-100'
-                                    : 'border-slate-600 bg-slate-700/60 text-slate-400'
-                            }`}
+                            onClick={() => {
+                                setZoom(1);
+                                setPan({ x: 16, y: 16 });
+                            }}
+                            className="min-h-10 rounded-xl border border-brand-600 bg-brand-700 px-3.5 py-1.5 text-sm font-bold text-white transition hover:bg-brand-600"
+                            title="Reset to 100% pixel scale"
                         >
-                            {label}
+                            1:1
                         </button>
-                    ))}
-                </div>
-            </div>
+                    )}
 
-            {/* Viewer Notice Strip: Scale / Hover Coordinates / Drawing Dimensions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-slate-800/70 px-3 py-1.5 text-[11px] text-slate-300">
-                <div className="flex flex-wrap items-center gap-2">
-                    {floor ? (
-                        <>
-                            <span className="font-semibold text-white">{floor.display_name}</span>
-                            <span className="font-mono text-slate-400">
-                                {intrinsicWidth}×{intrinsicHeight} px
-                            </span>
-                            {floor.is_not_to_scale ? (
-                                <span className="rounded bg-amber-500/20 px-2 py-0.5 font-semibold text-amber-300">
-                                    SCHEMATIC — NOT TO SCALE (Distances ESTIMATED)
-                                </span>
-                            ) : (
-                                <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">
-                                    Scale {floor.scale_verified ? 'Verified' : 'Unverified'}
-                                </span>
-                            )}
-                            {floor.scale_meters_per_px && (
-                                <span className="font-mono text-sky-300">
-                                    {toNumber(floor.scale_meters_per_px).toFixed(5)} m/px
-                                </span>
-                            )}
-                        </>
-                    ) : (
-                        <span>Select or create a floor to inspect its plan drawing.</span>
+                    {!readOnly && (
+                        <label className="ml-3 flex items-center gap-2 text-xs font-medium text-brand-100">
+                            <span>Drawing Opacity</span>
+                            <input
+                                type="range"
+                                min={10}
+                                max={100}
+                                value={Math.round(imageOpacity * 100)}
+                                onChange={(e) => setImageOpacity(Number(e.target.value) / 100)}
+                                className="w-20 accent-brand-400"
+                            />
+                            <span className="w-8 font-mono">{Math.round(imageOpacity * 100)}%</span>
+                        </label>
                     )}
                 </div>
-                <div className="font-mono text-slate-400">
-                    {hoverPoint ? `Cursor: (${hoverPoint.x.toFixed(1)}, ${hoverPoint.y.toFixed(1)}) px` : 'Hold Alt+Drag to pan'}
-                </div>
+
+                {!readOnly && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {(
+                            [
+                                ['rooms', 'Rooms'],
+                                ['nodes', 'Nodes'],
+                                ['edges', 'Edges'],
+                                ...(!readOnly ? [['kiosks', 'Kiosks'], ['unverifiedHighlight', 'Draft Halos']] : []),
+                                ['labels', 'Labels'],
+                            ] as [keyof ViewerLayerVisibility, string][]
+                        ).map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => setLayers((prev) => ({ ...prev, [key]: !prev[key] }))}
+                                className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                                    layers[key]
+                                        ? 'border-brand-400 bg-brand-600 text-white shadow-xs'
+                                        : 'border-brand-700 bg-brand-900/60 text-brand-200 hover:bg-brand-700/60'
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                )}
             </div>
+
+            {/* Viewer Notice Strip: Scale / Hover Coordinates / Drawing Dimensions (Admin Only) */}
+            {!readOnly ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-700 bg-brand-900/90 px-3.5 py-2 text-xs text-brand-100">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {floor ? (
+                            <>
+                                <span className="font-bold text-white">{floor.display_name}</span>
+                                <span className="font-mono text-brand-200">
+                                    {intrinsicWidth}×{intrinsicHeight} px
+                                </span>
+                                {floor.is_not_to_scale ? (
+                                    <span className="rounded bg-amber-400/20 px-2 py-0.5 font-semibold text-amber-200">
+                                        SCHEMATIC — NOT TO SCALE (Distances ESTIMATED)
+                                    </span>
+                                ) : (
+                                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-200">
+                                        Scale {floor.scale_verified ? 'Verified' : 'Unverified'}
+                                    </span>
+                                )}
+                                {floor.scale_meters_per_px && (
+                                    <span className="font-mono text-brand-200">
+                                        {toNumber(floor.scale_meters_per_px).toFixed(5)} m/px
+                                    </span>
+                                )}
+                            </>
+                        ) : (
+                            <span>Select or create a floor to inspect its plan drawing.</span>
+                        )}
+                    </div>
+                    <div className="font-mono text-brand-200">
+                        {hoverPoint ? `Cursor: (${hoverPoint.x.toFixed(1)}, ${hoverPoint.y.toFixed(1)}) px` : 'Hold Alt+Drag to pan'}
+                    </div>
+                </div>
+            ) : floor ? (
+                <div className="border-b border-[#EDE9FE] bg-[#F5F2FF]/70 px-4 py-2 text-base font-bold text-[#3B0764]">
+                    {floor.display_name}
+                </div>
+            ) : null}
 
             {/* Interactive Canvas Container */}
             <div
@@ -764,25 +1077,31 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                 onPointerDown={handleViewportPointerDown}
                 onPointerMove={handleViewportPointerMove}
                 onPointerUp={handleViewportPointerUp}
-                className={`relative min-h-[520px] flex-1 select-none overflow-hidden bg-slate-950 ${cursorClass}`}
-                style={{
-                    backgroundImage:
-                        'radial-gradient(circle, rgba(148,163,184,0.16) 1px, transparent 1px)',
-                    backgroundSize: '20px 20px',
-                }}
+                className={`relative flex-1 select-none overflow-hidden ${
+                    readOnly ? 'min-h-[260px] lg:min-h-[520px]' : 'min-h-[520px]'
+                } ${cleanMode ? 'bg-[#FAF7FF]' : 'bg-brand-900'} ${cursorClass}`}
+                style={
+                    cleanMode
+                        ? undefined
+                        : {
+                              backgroundImage:
+                                  'radial-gradient(circle, rgba(196,181,253,0.18) 1px, transparent 1px)',
+                              backgroundSize: '20px 20px',
+                          }
+                }
             >
                 {!floor && (
-                    <div className="flex h-full items-center justify-center p-8 text-sm text-slate-400">
+                    <div className={`flex h-full items-center justify-center p-8 text-base ${cleanMode ? 'text-[#5B21B6]' : 'text-brand-200'}`}>
                         Choose a building and floor from the left panel or generate the deletable [SAMPLE DATA] draft.
                     </div>
                 )}
 
                 {floor && !imageUrl && (
                     <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-                        <p className="text-sm font-medium text-slate-200">
+                        <p className={`text-base font-medium ${cleanMode ? 'text-[#3B0764]' : 'text-brand-100'}`}>
                             No floor-plan drawing attached to {floor.display_name}.
                         </p>
-                        <p className="max-w-md text-xs text-slate-400">
+                        <p className={`max-w-md text-xs ${cleanMode ? 'text-[#5B21B6]/80' : 'text-brand-200'}`}>
                             Upload the original PNG/JPG/WebP floor plan in the Floor Setup section on the left. Drawings are stored privately and served only inside /admin.
                         </p>
                     </div>
@@ -797,7 +1116,7 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                             transformOrigin: '0 0',
                         }}
-                        className="absolute left-0 top-0 shadow-2xl"
+                        className={`absolute left-0 top-0 ${cleanMode ? 'bg-transparent' : 'shadow-2xl'}`}
                     >
                         {/* Base Layer Drawing (clean public view uses calibrated affine alignment when configured) */}
                         {readOnly &&
@@ -806,7 +1125,7 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                         floor.public_image_width_px &&
                         floor.public_image_height_px ? (
                             <div
-                                className="relative overflow-hidden bg-white"
+                                className={`relative overflow-hidden ${cleanMode ? 'bg-transparent' : 'bg-white'}`}
                                 style={{
                                     width: `${intrinsicWidth}px`,
                                     height: `${intrinsicHeight}px`,
@@ -819,7 +1138,7 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                     height={floor.public_image_height_px}
                                     draggable={false}
                                     style={{
-                                        opacity: imageOpacity,
+                                        opacity: cleanMode ? underlayOpacity : imageOpacity,
                                         position: 'absolute',
                                         left: `${floor.public_viewport_transform_json.offset_x}px`,
                                         top: `${floor.public_viewport_transform_json.offset_y}px`,
@@ -839,7 +1158,7 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                             'Could not load private drawing image for this floor.',
                                         );
                                     }}
-                                    className="pointer-events-none block bg-white"
+                                    className={`pointer-events-none block ${cleanMode ? '' : 'bg-white'}`}
                                 />
                             </div>
                         ) : (
@@ -849,7 +1168,7 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                 width={intrinsicWidth}
                                 height={intrinsicHeight}
                                 draggable={false}
-                                style={{ opacity: imageOpacity }}
+                                style={{ opacity: cleanMode ? underlayOpacity : imageOpacity }}
                                 onLoad={(e) => {
                                     const img = e.currentTarget;
                                     if (
@@ -871,7 +1190,7 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                         'Could not load private drawing image for this floor.',
                                     );
                                 }}
-                                className="pointer-events-none block h-full w-full bg-white object-contain"
+                                className={`pointer-events-none block h-full w-full object-contain ${cleanMode ? '' : 'bg-white'}`}
                             />
                         )}
 
@@ -889,6 +1208,19 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                             className="absolute inset-0 h-full w-full overflow-visible"
                         >
                             <defs>
+                                <filter id="pastel-room-shadow" x="-15%" y="-15%" width="130%" height="130%">
+                                    <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#5B21B6" floodOpacity="0.12" />
+                                </filter>
+                                {cleanMode &&
+                                    rooms.map((room) => {
+                                        const pts = room.hotspot_polygon_json ?? [];
+                                        if (pts.length < 3) return null;
+                                        return (
+                                            <clipPath key={`clip-${room.id}`} id={`pastel-room-clip-${room.id}`}>
+                                                <polygon points={pts.map(([x, y]) => `${x},${y}`).join(' ')} />
+                                            </clipPath>
+                                        );
+                                    })}
                                 <marker
                                     id="edge-arrow-verified"
                                     markerWidth="8"
@@ -927,10 +1259,520 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                     refY="4"
                                     orient="auto"
                                 >
-                                    <path d="M0,1 L7,4 L0,7 Z" fill="#10b981" />
+                                    <path d="M0,1 L7,4 L0,7 Z" fill="#7c3aed" />
                                 </marker>
                             </defs>
 
+                            {cleanMode ? (
+                                <>
+                                    {/* CLEAN MALL-DIRECTORY MODE (Kiosk Only) */}
+                                    {/* 1. Hallway & Corridor Layer UNDER Rooms */}
+                                    {layers.edges &&
+                                        edges.map((edge) => {
+                                            if (edge.edge_type !== 'hallway' && edge.edge_type !== 'outdoor') {
+                                                return null;
+                                            }
+                                            const fromNode = nodesById.get(edge.from_node_id);
+                                            const toNode = nodesById.get(edge.to_node_id);
+                                            if (!fromNode || !toNode) return null;
+                                            const p1 = getEffectiveNodeCoords(fromNode);
+                                            const p2 = getEffectiveNodeCoords(toNode);
+                                            return (
+                                                <line
+                                                    key={`clean-hall-${edge.id}`}
+                                                    x1={p1.x}
+                                                    y1={p1.y}
+                                                    x2={p2.x}
+                                                    y2={p2.y}
+                                                    stroke="#E4E0EE"
+                                                    strokeWidth={48}
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                />
+                                            );
+                                        })}
+
+                                    {/* 2. Pastel Category Room Blocks + Inside UPPERCASE Labels */}
+                                    {layers.rooms &&
+                                        rooms.map((room) => {
+                                            const isSelected =
+                                                selectedEntity?.type === 'room' && selectedEntity.id === room.id;
+                                            const isRoomHighlighted = highlightedRoomSet.has(room.id);
+                                            const pts = room.hotspot_polygon_json ?? [];
+                                            const pointsAttr = pts.map(([x, y]) => `${x},${y}`).join(' ');
+                                            const cx = toNumber(room.hotspot_x);
+                                            const cy = toNumber(room.hotspot_y);
+                                            const pastel = getPastelRoomStyle(room.category);
+                                            const blockLabel = cleanBlockLabels.get(room.id);
+
+                                            return (
+                                                <g key={`clean-room-${room.id}`}>
+                                                    {pts.length >= 3 && (
+                                                        <polygon
+                                                            data-interactive-shape="true"
+                                                            points={pointsAttr}
+                                                            fill={pastel.fill}
+                                                            fillOpacity={underlayOpacity > 0 ? 0.78 : 1}
+                                                            stroke={isRoomHighlighted || isSelected ? '#A855F7' : '#FFFFFF'}
+                                                            strokeWidth={isRoomHighlighted || isSelected ? 5 : 6}
+                                                            strokeLinejoin="round"
+                                                            filter="url(#pastel-room-shadow)"
+                                                            onClick={(e) => {
+                                                                if (readOnly && onRoomClick) {
+                                                                    e.stopPropagation();
+                                                                    onRoomClick(room);
+                                                                } else if (!readOnly && toolMode === 'select') {
+                                                                    e.stopPropagation();
+                                                                    onSelectEntity({ type: 'room', id: room.id });
+                                                                }
+                                                            }}
+                                                            className={
+                                                                (readOnly && onRoomClick) || (!readOnly && toolMode === 'select')
+                                                                    ? 'cursor-pointer'
+                                                                    : ''
+                                                            }
+                                                        />
+                                                    )}
+
+                                                    {pts.length < 3 && (cx > 0 || cy > 0) && !isRoomHighlighted && (
+                                                        <circle
+                                                            data-interactive-shape="true"
+                                                            cx={cx}
+                                                            cy={cy}
+                                                            r={7}
+                                                            fill={pastel.fill}
+                                                            stroke={isSelected ? '#A855F7' : '#FFFFFF'}
+                                                            strokeWidth={isSelected ? 3 : 2}
+                                                            onClick={(e) => {
+                                                                if (readOnly && onRoomClick) {
+                                                                    e.stopPropagation();
+                                                                    onRoomClick(room);
+                                                                } else if (!readOnly && toolMode === 'select') {
+                                                                    e.stopPropagation();
+                                                                    onSelectEntity({ type: 'room', id: room.id });
+                                                                }
+                                                            }}
+                                                            className={
+                                                                (readOnly && onRoomClick) || (!readOnly && toolMode === 'select')
+                                                                    ? 'cursor-pointer'
+                                                                    : ''
+                                                            }
+                                                        />
+                                                    )}
+
+                                                    {(layers.labels || isRoomHighlighted) && blockLabel && (
+                                                        <g
+                                                            clipPath={`url(#pastel-room-clip-${room.id})`}
+                                                            className="pointer-events-none"
+                                                        >
+                                                            <title>{blockLabel.fullText}</title>
+                                                            <text
+                                                                x={blockLabel.centerX}
+                                                                y={
+                                                                    blockLabel.lines.length === 1
+                                                                        ? blockLabel.centerY + blockLabel.fontSize * 0.34
+                                                                        : blockLabel.centerY - blockLabel.lineHeight * 0.5 + blockLabel.fontSize * 0.34
+                                                                }
+                                                                textAnchor="middle"
+                                                                fontSize={blockLabel.fontSize}
+                                                                fontWeight={800}
+                                                                letterSpacing="0.03em"
+                                                                fill={pastel.textColor}
+                                                            >
+                                                                {blockLabel.lines.length === 1 ? (
+                                                                    blockLabel.lines[0]
+                                                                ) : (
+                                                                    <>
+                                                                        <tspan x={blockLabel.centerX} dy={0}>
+                                                                            {blockLabel.lines[0]}
+                                                                        </tspan>
+                                                                        <tspan x={blockLabel.centerX} dy={blockLabel.lineHeight}>
+                                                                            {blockLabel.lines[1]}
+                                                                        </tspan>
+                                                                    </>
+                                                                )}
+                                                            </text>
+                                                        </g>
+                                                    )}
+                                                </g>
+                                            );
+                                        })}
+
+                                    {/* 3. Active Route Line & Admin Editable Edges (ON TOP of Rooms) */}
+                                    {layers.edges &&
+                                        edges.map((edge) => {
+                                            const isSelected =
+                                                selectedEntity?.type === 'nav_edge' && selectedEntity.id === edge.id;
+                                            const isHighlighted = highlightedEdgeSet.has(edge.id);
+                                            if (readOnly && !isHighlighted && !edge.is_closed) {
+                                                return null;
+                                            }
+                                            const fromNode = nodesById.get(edge.from_node_id);
+                                            const toNode = nodesById.get(edge.to_node_id);
+                                            if (!fromNode || !toNode) return null;
+                                            const p1 = getEffectiveNodeCoords(fromNode);
+                                            const p2 = getEffectiveNodeCoords(toNode);
+
+                                            if (readOnly && !isHighlighted && edge.is_closed) {
+                                                return (
+                                                    <line
+                                                        key={`clean-closed-${edge.id}`}
+                                                        x1={p1.x}
+                                                        y1={p1.y}
+                                                        x2={p2.x}
+                                                        y2={p2.y}
+                                                        stroke="#dc2626"
+                                                        strokeWidth={2.5}
+                                                        strokeDasharray="6 4"
+                                                        strokeOpacity={0.7}
+                                                    />
+                                                );
+                                            }
+
+                                            if (isHighlighted) {
+                                                return (
+                                                    <g
+                                                        key={`clean-route-${edge.id}`}
+                                                        data-interactive-shape="true"
+                                                        onClick={(e) => {
+                                                            if (!readOnly && toolMode === 'select') {
+                                                                e.stopPropagation();
+                                                                onSelectEntity({ type: 'nav_edge', id: edge.id });
+                                                            }
+                                                        }}
+                                                        className={!readOnly && toolMode === 'select' ? 'cursor-pointer' : 'pointer-events-none'}
+                                                    >
+                                                        {!readOnly && (
+                                                            <line
+                                                                data-interactive-shape="true"
+                                                                x1={p1.x}
+                                                                y1={p1.y}
+                                                                x2={p2.x}
+                                                                y2={p2.y}
+                                                                stroke="transparent"
+                                                                strokeWidth={14}
+                                                            />
+                                                        )}
+                                                        <line
+                                                            x1={p1.x}
+                                                            y1={p1.y}
+                                                            x2={p2.x}
+                                                            y2={p2.y}
+                                                            stroke="#C4B5FD"
+                                                            strokeWidth={10}
+                                                            strokeLinecap="round"
+                                                        />
+                                                        <line
+                                                            x1={p1.x}
+                                                            y1={p1.y}
+                                                            x2={p2.x}
+                                                            y2={p2.y}
+                                                            stroke="#7C3AED"
+                                                            strokeWidth={4.5}
+                                                            strokeDasharray="2 8"
+                                                            strokeLinecap="round"
+                                                        />
+                                                    </g>
+                                                );
+                                            }
+
+                                            const adminStroke = isSelected
+                                                ? '#5B21B6'
+                                                : edge.is_closed
+                                                  ? '#dc2626'
+                                                  : !edge.is_verified && layers.unverifiedHighlight
+                                                    ? '#d97706'
+                                                    : '#8B5CF6';
+
+                                            return (
+                                                <g
+                                                    key={`clean-admin-edge-${edge.id}`}
+                                                    data-interactive-shape="true"
+                                                    onClick={(e) => {
+                                                        if (toolMode === 'select') {
+                                                            e.stopPropagation();
+                                                            onSelectEntity({ type: 'nav_edge', id: edge.id });
+                                                        }
+                                                    }}
+                                                    className={toolMode === 'select' ? 'cursor-pointer' : ''}
+                                                >
+                                                    <line
+                                                        data-interactive-shape="true"
+                                                        x1={p1.x}
+                                                        y1={p1.y}
+                                                        x2={p2.x}
+                                                        y2={p2.y}
+                                                        stroke="transparent"
+                                                        strokeWidth={14}
+                                                    />
+                                                    <line
+                                                        data-interactive-shape="true"
+                                                        x1={p1.x}
+                                                        y1={p1.y}
+                                                        x2={p2.x}
+                                                        y2={p2.y}
+                                                        stroke={adminStroke}
+                                                        strokeWidth={isSelected ? 3.5 : 1.75}
+                                                        strokeOpacity={0.85}
+                                                        strokeDasharray={
+                                                            edge.is_closed
+                                                                ? '6 4'
+                                                                : !edge.is_verified || !edge.is_accessible
+                                                                  ? '5 3'
+                                                                  : undefined
+                                                        }
+                                                    />
+                                                </g>
+                                            );
+                                        })}
+
+                                    {/* Live Connect-Edge Preview in Admin Kiosk View */}
+                                    {!readOnly && toolMode === 'connect_edge' && pendingEdgeNode && hoverPoint && (
+                                        <line
+                                            x1={toNumber(pendingEdgeNode.x)}
+                                            y1={toNumber(pendingEdgeNode.y)}
+                                            x2={hoverPoint.x}
+                                            y2={hoverPoint.y}
+                                            stroke="#7C3AED"
+                                            strokeWidth={2.5}
+                                            strokeDasharray="6 4"
+                                            className="pointer-events-none"
+                                        />
+                                    )}
+
+                                    {/* 4. Stairs / Elevators / Ramps Badges, Route Dots, & Admin Editable Nodes */}
+                                    {layers.nodes &&
+                                        nodes.map((node) => {
+                                            const pos = getEffectiveNodeCoords(node);
+                                            const isConnector =
+                                                node.node_type === 'stairs' ||
+                                                node.node_type === 'elevator' ||
+                                                node.node_type === 'ramp';
+                                            const isSelected =
+                                                selectedEntity?.type === 'nav_node' && selectedEntity.id === node.id;
+                                            const isPendingFrom = pendingEdgeFromNodeId === node.id;
+                                            const isHighlighted = highlightedNodeSet.has(node.id);
+                                            const isCurrentStep = currentStepNodeId === node.id;
+
+                                            if (readOnly && !isConnector && !isHighlighted && !isCurrentStep) {
+                                                return null;
+                                            }
+
+                                            return (
+                                                <g
+                                                    key={`clean-node-${node.id}`}
+                                                    data-interactive-shape="true"
+                                                    transform={`translate(${pos.x}, ${pos.y})`}
+                                                    onPointerDown={(e) => {
+                                                        if (!readOnly && toolMode === 'select' && e.button === 0 && !e.altKey) {
+                                                            e.stopPropagation();
+                                                            const pt = clientToImagePoint(e.clientX, e.clientY);
+                                                            setDragNodeState({
+                                                                nodeId: node.id,
+                                                                startX: pos.x,
+                                                                startY: pos.y,
+                                                                currentX: pt ? pt.x : pos.x,
+                                                                currentY: pt ? pt.y : pos.y,
+                                                                moved: false,
+                                                            });
+                                                        } else if (!readOnly && toolMode === 'connect_edge' && e.button === 0) {
+                                                            e.stopPropagation();
+                                                            onNodeClick(node);
+                                                        }
+                                                    }}
+                                                    className={
+                                                        !readOnly && (toolMode === 'select' || toolMode === 'connect_edge')
+                                                            ? 'cursor-pointer'
+                                                            : 'pointer-events-none'
+                                                    }
+                                                >
+                                                    {!readOnly && !node.is_verified && layers.unverifiedHighlight && (
+                                                        <circle
+                                                            data-interactive-shape="true"
+                                                            cx={0}
+                                                            cy={0}
+                                                            r={14}
+                                                            fill="none"
+                                                            stroke="#f59e0b"
+                                                            strokeWidth={2}
+                                                            strokeDasharray="4 3"
+                                                        />
+                                                    )}
+
+                                                    {isCurrentStep && (
+                                                        <circle
+                                                            data-interactive-shape="true"
+                                                            cx={0}
+                                                            cy={0}
+                                                            r={21}
+                                                            fill="rgba(251, 191, 36, 0.34)"
+                                                            stroke="#FBBF24"
+                                                            strokeWidth={2.5}
+                                                        />
+                                                    )}
+
+                                                    {(isSelected || isPendingFrom) && (
+                                                        <circle
+                                                            data-interactive-shape="true"
+                                                            cx={0}
+                                                            cy={0}
+                                                            r={16}
+                                                            fill="none"
+                                                            stroke="#38bdf8"
+                                                            strokeWidth={2.5}
+                                                        />
+                                                    )}
+
+                                                    {isConnector ? (
+                                                        <g data-interactive-shape="true">
+                                                            <rect
+                                                                data-interactive-shape="true"
+                                                                x={-12}
+                                                                y={-12}
+                                                                width={24}
+                                                                height={24}
+                                                                rx={6}
+                                                                fill="#FFFFFF"
+                                                                stroke={isCurrentStep ? '#FBBF24' : isSelected ? '#5B21B6' : '#C4B5FD'}
+                                                                strokeWidth={isCurrentStep || isSelected ? 2.5 : 1.8}
+                                                            />
+                                                            {node.node_type === 'stairs' && (
+                                                                <path
+                                                                    data-interactive-shape="true"
+                                                                    d="M-6 5 H-2 V1 H2 V-3 H6"
+                                                                    fill="none"
+                                                                    stroke="#5B21B6"
+                                                                    strokeWidth={2.2}
+                                                                    strokeLinecap="round"
+                                                                    strokeLinejoin="round"
+                                                                />
+                                                            )}
+                                                            {node.node_type === 'elevator' && (
+                                                                <g data-interactive-shape="true" fill="none" stroke="#5B21B6" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                                                    <rect x={-5.5} y={-5.5} width={11} height={11} rx={2} />
+                                                                    <path d="M-2.2 -1 L0 -3.2 L2.2 -1 M-2.2 1 L0 3.2 L2.2 1" />
+                                                                </g>
+                                                            )}
+                                                            {node.node_type === 'ramp' && (
+                                                                <path
+                                                                    data-interactive-shape="true"
+                                                                    d="M-6 5 L6 -4 V5 Z"
+                                                                    fill="none"
+                                                                    stroke="#5B21B6"
+                                                                    strokeWidth={2}
+                                                                    strokeLinejoin="round"
+                                                                />
+                                                            )}
+                                                        </g>
+                                                    ) : isCurrentStep ? (
+                                                        <circle
+                                                            data-interactive-shape="true"
+                                                            cx={0}
+                                                            cy={0}
+                                                            r={13}
+                                                            fill="#FBBF24"
+                                                            stroke="#FFFFFF"
+                                                            strokeWidth={3}
+                                                        />
+                                                    ) : (
+                                                        <circle
+                                                            data-interactive-shape="true"
+                                                            cx={0}
+                                                            cy={0}
+                                                            r={isSelected || isPendingFrom ? 7 : 5.5}
+                                                            fill={isSelected ? '#3B0764' : '#7C3AED'}
+                                                            stroke="#FFFFFF"
+                                                            strokeWidth={1.8}
+                                                        />
+                                                    )}
+                                                </g>
+                                            );
+                                        })}
+
+                                    {/* Kiosk Badges in Admin Kiosk View */}
+                                    {!readOnly &&
+                                        layers.kiosks &&
+                                        kiosks.map((kiosk) => {
+                                            const anchor = nodesById.get(kiosk.assigned_node_id);
+                                            if (!anchor) return null;
+                                            const pos = getEffectiveNodeCoords(anchor);
+                                            const isSelected =
+                                                selectedEntity?.type === 'kiosk' && selectedEntity.id === kiosk.id;
+                                            return (
+                                                <g
+                                                    key={`clean-kiosk-${kiosk.id}`}
+                                                    data-interactive-shape="true"
+                                                    transform={`translate(${pos.x + 12}, ${pos.y - 26})`}
+                                                    onClick={(e) => {
+                                                        if (toolMode === 'select') {
+                                                            e.stopPropagation();
+                                                            onSelectEntity({ type: 'kiosk', id: kiosk.id });
+                                                        }
+                                                    }}
+                                                    className={toolMode === 'select' ? 'cursor-pointer' : ''}
+                                                >
+                                                    <rect
+                                                        data-interactive-shape="true"
+                                                        x={0}
+                                                        y={0}
+                                                        width={86}
+                                                        height={18}
+                                                        rx={4}
+                                                        fill={isSelected ? '#be185d' : '#db2777'}
+                                                        stroke={!kiosk.is_verified ? '#f59e0b' : '#ffffff'}
+                                                        strokeWidth={2}
+                                                        strokeDasharray={!kiosk.is_verified ? '4 2' : undefined}
+                                                    />
+                                                    <text
+                                                        data-interactive-shape="true"
+                                                        x={43}
+                                                        y={12}
+                                                        textAnchor="middle"
+                                                        fontSize={8.5}
+                                                        fontWeight={700}
+                                                        fill="#ffffff"
+                                                    >
+                                                        KIOSK {kiosk.code}
+                                                    </text>
+                                                </g>
+                                            );
+                                        })}
+
+                                    {/* 5. Destination Map Pins ON TOP of Rooms & Route */}
+                                    {layers.rooms &&
+                                        rooms.map((room) => {
+                                            if (!highlightedRoomSet.has(room.id)) return null;
+                                            const cx = toNumber(room.hotspot_x);
+                                            const cy = toNumber(room.hotspot_y);
+                                            if (cx <= 0 && cy <= 0) return null;
+                                            return (
+                                                <g
+                                                    key={`clean-dest-pin-${room.id}`}
+                                                    data-interactive-shape="true"
+                                                    transform={`translate(${cx}, ${cy})`}
+                                                    onClick={(e) => {
+                                                        if (readOnly && onRoomClick) {
+                                                            e.stopPropagation();
+                                                            onRoomClick(room);
+                                                        }
+                                                    }}
+                                                    className={readOnly && onRoomClick ? 'cursor-pointer' : 'pointer-events-none'}
+                                                >
+                                                    <path
+                                                        data-interactive-shape="true"
+                                                        d="M0 0 C-7 -9 -11 -14 -11 -20 A11 11 0 1 1 11 -20 C11 -14 7 -9 0 0 Z"
+                                                        fill="#7C3AED"
+                                                        stroke="#FFFFFF"
+                                                        strokeWidth={2.5}
+                                                        strokeLinejoin="round"
+                                                    />
+                                                    <circle data-interactive-shape="true" cx={0} cy={-20} r={4.2} fill="#FFFFFF" />
+                                                </g>
+                                            );
+                                        })}
+                                </>
+                            ) : (
+                                <>
                             {/* 1. Room Polygons & Hotspots */}
                             {layers.rooms &&
                                 rooms.map((room) => {
@@ -942,25 +1784,33 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                     const cx = toNumber(room.hotspot_x);
                                     const cy = toNumber(room.hotspot_y);
 
-                                    const strokeColor = isRoomHighlighted
-                                        ? '#059669'
-                                        : isSelected
-                                          ? '#2563eb'
-                                          : !room.is_verified && layers.unverifiedHighlight
-                                            ? '#d97706'
-                                            : room.staff_only
-                                              ? '#be123c'
-                                              : '#0f766e';
-
-                                    const fillColor = isRoomHighlighted
-                                        ? 'rgba(16, 185, 129, 0.28)'
-                                        : isSelected
-                                          ? 'rgba(37, 99, 235, 0.24)'
-                                          : room.staff_only
-                                            ? 'rgba(225, 29, 72, 0.16)'
+                                    const strokeColor = cleanMode
+                                        ? isRoomHighlighted || isSelected
+                                            ? '#A855F7'
+                                            : '#C4B5FD'
+                                        : isRoomHighlighted
+                                          ? '#7c3aed'
+                                          : isSelected
+                                            ? '#5b21b6'
                                             : !room.is_verified && layers.unverifiedHighlight
-                                              ? 'rgba(245, 158, 11, 0.18)'
-                                              : 'rgba(13, 148, 136, 0.14)';
+                                              ? '#d97706'
+                                              : room.staff_only
+                                                ? '#be123c'
+                                                : '#0f766e';
+
+                                    const fillColor = cleanMode
+                                        ? isRoomHighlighted || isSelected
+                                            ? '#F3E8FF'
+                                            : '#EDE9FE'
+                                        : isRoomHighlighted
+                                          ? 'rgba(124, 58, 237, 0.25)'
+                                          : isSelected
+                                            ? 'rgba(91, 33, 182, 0.22)'
+                                            : room.staff_only
+                                              ? 'rgba(225, 29, 72, 0.16)'
+                                              : !room.is_verified && layers.unverifiedHighlight
+                                                ? 'rgba(245, 158, 11, 0.18)'
+                                                : 'rgba(13, 148, 136, 0.14)';
 
                                     return (
                                         <g key={`room-${room.id}`}>
@@ -971,6 +1821,7 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                                     fill={fillColor}
                                                     stroke={strokeColor}
                                                     strokeWidth={isRoomHighlighted || isSelected ? 3.5 : 2}
+                                                    strokeLinejoin={cleanMode ? 'round' : undefined}
                                                     strokeDasharray={!room.is_verified && layers.unverifiedHighlight ? '8 4' : undefined}
                                                     onClick={(e) => {
                                                         if (readOnly && onRoomClick) {
@@ -999,15 +1850,42 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                                     }}
                                                     className={(readOnly && onRoomClick) || (!readOnly && toolMode === 'select') ? 'cursor-pointer' : ''}
                                                 >
-                                                    <circle
-                                                        data-interactive-shape="true"
-                                                        cx={cx}
-                                                        cy={cy}
-                                                        r={isRoomHighlighted ? 8 : 6}
-                                                        fill={strokeColor}
-                                                        stroke="#ffffff"
-                                                        strokeWidth={1.5}
-                                                    />
+                                                    {cleanMode ? (
+                                                        isRoomHighlighted ? (
+                                                            /* Clean-Mode Destination Map Pin at exact (cx, cy) */
+                                                            <g data-interactive-shape="true" transform={`translate(${cx}, ${cy})`}>
+                                                                <path
+                                                                    data-interactive-shape="true"
+                                                                    d="M0 0 C-7 -9 -11 -14 -11 -20 A11 11 0 1 1 11 -20 C11 -14 7 -9 0 0 Z"
+                                                                    fill="#7C3AED"
+                                                                    stroke="#ffffff"
+                                                                    strokeWidth={2.5}
+                                                                    strokeLinejoin="round"
+                                                                />
+                                                                <circle data-interactive-shape="true" cx={0} cy={-20} r={4.2} fill="#ffffff" />
+                                                            </g>
+                                                        ) : pts.length < 3 ? (
+                                                            <circle
+                                                                data-interactive-shape="true"
+                                                                cx={cx}
+                                                                cy={cy}
+                                                                r={5.5}
+                                                                fill="#C4B5FD"
+                                                                stroke="#ffffff"
+                                                                strokeWidth={1.5}
+                                                            />
+                                                        ) : null
+                                                    ) : (
+                                                        <circle
+                                                            data-interactive-shape="true"
+                                                            cx={cx}
+                                                            cy={cy}
+                                                            r={isRoomHighlighted ? 8 : 6}
+                                                            fill={strokeColor}
+                                                            stroke="#ffffff"
+                                                            strokeWidth={1.5}
+                                                        />
+                                                    )}
                                                     {(layers.labels || isRoomHighlighted) && (() => {
                                                         const placement = roomLabelPlacements.get(room.id);
                                                         if (!placement) {
@@ -1030,21 +1908,23 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                                                         opacity={0.75}
                                                                     />
                                                                 )}
-                                                                <rect
-                                                                    data-interactive-shape="true"
-                                                                    x={placement.boxX}
-                                                                    y={placement.boxY}
-                                                                    width={placement.width}
-                                                                    height={placement.height}
-                                                                    rx={3}
-                                                                    fill={
-                                                                        isRoomHighlighted
-                                                                            ? 'rgba(5, 150, 105, 0.94)'
-                                                                            : 'rgba(15, 23, 42, 0.86)'
-                                                                    }
-                                                                    stroke={strokeColor}
-                                                                    strokeWidth={1}
-                                                                />
+                                                                {!cleanMode && (
+                                                                    <rect
+                                                                        data-interactive-shape="true"
+                                                                        x={placement.boxX}
+                                                                        y={placement.boxY}
+                                                                        width={placement.width}
+                                                                        height={placement.height}
+                                                                        rx={3}
+                                                                        fill={
+                                                                            isRoomHighlighted
+                                                                                ? 'rgba(91, 33, 182, 0.95)'
+                                                                                : 'rgba(46, 16, 101, 0.88)'
+                                                                        }
+                                                                        stroke={strokeColor}
+                                                                        strokeWidth={1}
+                                                                    />
+                                                                )}
                                                                 <text
                                                                     data-interactive-shape="true"
                                                                     x={labelMidX}
@@ -1054,9 +1934,13 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                                                             : placement.boxY + 10.2
                                                                     }
                                                                     textAnchor="middle"
-                                                                    fontSize={placement.lines.length > 1 ? 8 : 8.5}
-                                                                    fontWeight={600}
-                                                                    fill="#ffffff"
+                                                                    fontSize={cleanMode ? (placement.lines.length > 1 ? 8.8 : 9.5) : (placement.lines.length > 1 ? 8.5 : 9)}
+                                                                    fontWeight={cleanMode ? (isRoomHighlighted ? 800 : 700) : 600}
+                                                                    fill={cleanMode ? '#3B0764' : '#ffffff'}
+                                                                    stroke={cleanMode ? '#ffffff' : undefined}
+                                                                    strokeWidth={cleanMode ? 3 : undefined}
+                                                                    strokeLinejoin={cleanMode ? 'round' : undefined}
+                                                                    paintOrder={cleanMode ? 'stroke' : undefined}
                                                                 >
                                                                     {placement.lines.length === 1 ? (
                                                                         placement.lines[0]
@@ -1095,17 +1979,23 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                         selectedEntity?.type === 'nav_edge' && selectedEntity.id === edge.id;
                                     const isHighlighted = highlightedEdgeSet.has(edge.id);
 
-                                    const strokeColor = isHighlighted
-                                        ? '#10b981'
-                                        : isSelected
-                                          ? '#2563eb'
-                                          : edge.is_closed
-                                            ? '#dc2626'
-                                            : !edge.is_verified && layers.unverifiedHighlight
-                                              ? '#d97706'
-                                              : edge.is_accessible
-                                                ? '#0284c7'
-                                                : '#475569';
+                                    const strokeColor = cleanMode
+                                        ? isHighlighted
+                                            ? '#7C3AED'
+                                            : edge.is_closed
+                                              ? '#dc2626'
+                                              : '#DDD6FE'
+                                        : isHighlighted
+                                          ? '#7c3aed'
+                                          : isSelected
+                                            ? '#5b21b6'
+                                            : edge.is_closed
+                                              ? '#dc2626'
+                                              : !edge.is_verified && layers.unverifiedHighlight
+                                                ? '#d97706'
+                                                : edge.is_accessible
+                                                  ? '#0284c7'
+                                                  : '#475569';
 
                                     const markerId = edge.one_way
                                         ? isHighlighted
@@ -1149,7 +2039,7 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                                     y1={p1.y}
                                                     x2={p2.x}
                                                     y2={p2.y}
-                                                    stroke="rgba(16, 185, 129, 0.35)"
+                                                    stroke={cleanMode ? '#C4B5FD' : 'rgba(124, 58, 237, 0.35)'}
                                                     strokeWidth={10}
                                                     strokeLinecap="round"
                                                 />
@@ -1161,14 +2051,25 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                                 x2={p2.x}
                                                 y2={p2.y}
                                                 stroke={strokeColor}
-                                                strokeOpacity={readOnly && highlightedEdgeSet.size > 0 && !isHighlighted ? 0.25 : 1}
-                                                strokeWidth={isSelected || isHighlighted ? 4.5 : 2.5}
+                                                strokeOpacity={
+                                                    cleanMode && !isHighlighted
+                                                        ? highlightedEdgeSet.size > 0
+                                                            ? 0.45
+                                                            : 0.85
+                                                        : readOnly && highlightedEdgeSet.size > 0 && !isHighlighted
+                                                          ? 0.25
+                                                          : 1
+                                                }
+                                                strokeWidth={isSelected || isHighlighted ? 4.5 : cleanMode ? 2 : 2.5}
+                                                strokeLinecap={cleanMode && isHighlighted ? 'round' : undefined}
                                                 strokeDasharray={
-                                                    edge.is_closed
-                                                        ? '6 4'
-                                                        : !edge.is_verified || !edge.is_accessible
-                                                          ? '5 3'
-                                                          : undefined
+                                                    cleanMode && isHighlighted
+                                                        ? '8 6'
+                                                        : edge.is_closed
+                                                          ? '6 4'
+                                                          : !edge.is_verified || !edge.is_accessible
+                                                            ? '5 3'
+                                                            : undefined
                                                 }
                                                 markerEnd={markerId}
                                             />
@@ -1273,22 +2174,22 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                                     data-interactive-shape="true"
                                                     cx={pos.x}
                                                     cy={pos.y}
-                                                    r={22}
-                                                    fill="rgba(14, 165, 233, 0.25)"
-                                                    stroke="#0284c7"
-                                                    strokeWidth={3}
+                                                    r={cleanMode ? 21 : 22}
+                                                    fill={cleanMode ? 'rgba(251, 191, 36, 0.32)' : 'rgba(124, 58, 237, 0.25)'}
+                                                    stroke={cleanMode ? '#FBBF24' : '#5b21b6'}
+                                                    strokeWidth={cleanMode ? 2.5 : 3}
                                                 />
                                             )}
 
-                                            {(isSelected || isPendingFrom || isHighlighted) && (
+                                            {(isSelected || isPendingFrom || isHighlighted) && !(cleanMode && isCurrentStep) && (
                                                 <circle
                                                     data-interactive-shape="true"
                                                     cx={pos.x}
                                                     cy={pos.y}
-                                                    r={16}
+                                                    r={cleanMode ? 13 : 16}
                                                     fill="none"
-                                                    stroke={isHighlighted ? '#10b981' : '#38bdf8'}
-                                                    strokeWidth={2.5}
+                                                    stroke={isHighlighted ? '#7c3aed' : '#38bdf8'}
+                                                    strokeWidth={cleanMode ? 2 : 2.5}
                                                 />
                                             )}
 
@@ -1296,23 +2197,45 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                                 data-interactive-shape="true"
                                                 cx={pos.x}
                                                 cy={pos.y}
-                                                r={isCurrentStep || isHighlighted ? 10 : 9}
-                                                fill={visual.color}
+                                                r={
+                                                    cleanMode
+                                                        ? isCurrentStep
+                                                            ? 13
+                                                            : isHighlighted
+                                                              ? 8
+                                                              : 6
+                                                        : isCurrentStep || isHighlighted
+                                                          ? 10
+                                                          : 9
+                                                }
+                                                fill={
+                                                    cleanMode
+                                                        ? isCurrentStep
+                                                            ? '#FBBF24'
+                                                            : isHighlighted
+                                                              ? '#7C3AED'
+                                                              : node.node_type === 'hallway' || node.node_type === 'outdoor_walkway'
+                                                                ? '#C4B5FD'
+                                                                : visual.color
+                                                        : visual.color
+                                                }
                                                 stroke="#ffffff"
-                                                strokeWidth={2}
+                                                strokeWidth={cleanMode && isCurrentStep ? 3 : 2}
                                                 fillOpacity={readOnly && highlightedNodeSet.size > 0 && !isHighlighted && !isCurrentStep ? 0.38 : 1}
                                             />
-                                            <text
-                                                data-interactive-shape="true"
-                                                x={pos.x}
-                                                y={pos.y + 3}
-                                                textAnchor="middle"
-                                                fontSize={7.5}
-                                                fontWeight={700}
-                                                fill="#ffffff"
-                                            >
-                                                {visual.short}
-                                            </text>
+                                            {(!cleanMode || isCurrentStep || (node.node_type !== 'hallway' && node.node_type !== 'outdoor_walkway')) && (
+                                                <text
+                                                    data-interactive-shape="true"
+                                                    x={pos.x}
+                                                    y={pos.y + 3}
+                                                    textAnchor="middle"
+                                                    fontSize={cleanMode && isCurrentStep ? 8 : 7.5}
+                                                    fontWeight={cleanMode && isCurrentStep ? 800 : 700}
+                                                    fill={cleanMode && isCurrentStep ? '#3B0764' : '#ffffff'}
+                                                >
+                                                    {visual.short}
+                                                </text>
+                                            )}
 
                                             {(layers.labels || isCurrentStep || isHighlighted) &&
                                                 (!readOnly ||
@@ -1326,9 +2249,9 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                                     x={pos.x}
                                                     y={pos.y + 21}
                                                     textAnchor="middle"
-                                                    fontSize={9}
+                                                    fontSize={9.5}
                                                     fontWeight={600}
-                                                    fill="#0f172a"
+                                                    fill="#2e1065"
                                                     stroke="#ffffff"
                                                     strokeWidth={2.5}
                                                     paintOrder="stroke"
@@ -1392,6 +2315,8 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                         </g>
                                     );
                                 })}
+                                </>
+                            )}
 
                             {/* 4b. Prominent "YOU ARE HERE" Marker Pin */}
                             {youAreHereNodeId !== null &&
@@ -1399,12 +2324,24 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                                     const hereNode = nodesById.get(youAreHereNodeId);
                                     if (!hereNode) return null;
                                     const hpos = getEffectiveNodeCoords(hereNode);
-                                    return (
+                                    return cleanMode ? (
                                         <g data-interactive-shape="true" transform={`translate(${hpos.x}, ${hpos.y})`} className="pointer-events-none">
-                                            <circle cx={0} cy={0} r={24} fill="rgba(219, 39, 119, 0.22)" stroke="#be185d" strokeWidth={3} />
-                                            <circle cx={0} cy={0} r={11} fill="#db2777" stroke="#ffffff" strokeWidth={2.5} />
+                                            <circle cx={0} cy={0} r={24} fill="rgba(251, 191, 36, 0.32)" className="animate-pulse" />
+                                            <circle cx={0} cy={0} r={18} fill="none" stroke="#FBBF24" strokeWidth={2} strokeOpacity={0.55} />
+                                            <circle cx={0} cy={0} r={11} fill="#FBBF24" stroke="#ffffff" strokeWidth={3} />
                                             <g transform="translate(0, -30)">
-                                                <rect x={-56} y={-11} width={112} height={20} rx={5} fill="#be185d" stroke="#ffffff" strokeWidth={1.5} />
+                                                <rect x={-48} y={-11} width={96} height={22} rx={11} fill="#3B0764" stroke="#ffffff" strokeWidth={1.5} />
+                                                <text x={0} y={3} textAnchor="middle" fontSize={10} fontWeight={800} fill="#ffffff">
+                                                    You are here
+                                                </text>
+                                            </g>
+                                        </g>
+                                    ) : (
+                                        <g data-interactive-shape="true" transform={`translate(${hpos.x}, ${hpos.y})`} className="pointer-events-none">
+                                            <circle cx={0} cy={0} r={24} fill="rgba(251, 191, 36, 0.28)" stroke="#f59e0b" strokeWidth={3} />
+                                            <circle cx={0} cy={0} r={11} fill="#5b21b6" stroke="#ffffff" strokeWidth={2.5} />
+                                            <g transform="translate(0, -30)">
+                                                <rect x={-56} y={-11} width={112} height={20} rx={5} fill="#5b21b6" stroke="#fbbf24" strokeWidth={1.5} />
                                                 <text x={0} y={2} textAnchor="middle" fontSize={9} fontWeight={800} fill="#ffffff">
                                                     ★ YOU ARE HERE
                                                 </text>
@@ -1483,17 +2420,32 @@ export const FloorPlanViewer: React.FC<FloorPlanViewerProps> = ({
                         </svg>
                     </div>
                 )}
+
+                {/* Floating Bottom-Left Category Legend Pill (cleanMode only) */}
+                {cleanMode && showLegend && cleanLegendItems.length > 0 && (
+                    <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex max-w-[92%] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-[#EDE9FE] bg-white/95 px-3.5 py-2 text-xs font-bold text-[#3B0764] shadow-md backdrop-blur-xs">
+                        {cleanLegendItems.map((item) => (
+                            <span key={item.key} className="inline-flex items-center gap-1.5">
+                                <span
+                                    className="inline-block h-3 w-3 shrink-0 rounded-full border border-[#3B0764]/15"
+                                    style={{ backgroundColor: item.fill }}
+                                />
+                                <span>{item.label}</span>
+                            </span>
+                        ))}
+                    </div>
+                )}
             </div>
 
-            {showLegend && (
-                <div className="flex flex-wrap items-center gap-3 border-t border-slate-700 bg-slate-900 px-3 py-2 text-[11px] font-medium text-slate-200">
-                    <span className="font-bold uppercase tracking-wider text-slate-400">Legend:</span>
+            {showLegend && !cleanMode && (
+                <div className="flex flex-wrap items-center gap-3.5 border-t border-brand-700 bg-brand-900 px-4 py-2.5 text-sm font-semibold text-brand-100">
+                    <span className="font-extrabold uppercase tracking-wider text-brand-200">Legend:</span>
                     <span className="inline-flex items-center gap-1.5">
-                        <span className="inline-block h-3 w-3 rounded-full border border-white bg-pink-600" />
+                        <span className="inline-block h-3.5 w-3.5 rounded-full border border-accent-400 bg-brand-700" />
                         You Are Here
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                        <span className="inline-block h-1.5 w-4 rounded bg-emerald-500" />
+                        <span className="inline-block h-2 w-5 rounded bg-brand-500" />
                         Active Route / Destination
                     </span>
                     <span className="inline-flex items-center gap-1.5">

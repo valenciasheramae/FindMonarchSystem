@@ -70,6 +70,89 @@ interface ConnectorsAndVerificationPanelProps {
     onRollbackVersion?: (versionId: number, notes?: string) => Promise<void>;
 }
 
+function formatDirectionArrows(canUp: boolean, canDown: boolean): string {
+    if (canUp && canDown) return '↕';
+    if (canUp) return '↑';
+    if (canDown) return '↓';
+    return '—';
+}
+
+function formatCompactFloorChipName(floorName: string, buildingName?: string): string {
+    let text = floorName.trim();
+    if (buildingName) {
+        const escaped = buildingName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (escaped) {
+            text = text.replace(new RegExp(`^${escaped}(?:\\s*[-–—:·/|]\\s*|\\s+)`, 'i'), '').trim();
+        }
+    }
+    text = text.replace(/\s+floor$/i, '').trim();
+    const lower = text.toLowerCase();
+    const ordinals: Record<string, string> = {
+        'lower ground': 'Lower Ground',
+        ground: 'Ground',
+        first: '1st',
+        second: '2nd',
+        third: '3rd',
+        fourth: '4th',
+        fifth: '5th',
+        sixth: '6th',
+    };
+    if (ordinals[lower]) return ordinals[lower];
+    return text.replace(/\b\w+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+}
+
+function ConnectorTypeIcon({ type }: { type: ConnectorType }) {
+    const cls = 'h-4 w-4 shrink-0 text-[#5B21B6]';
+    if (type === 'elevator') {
+        return (
+            <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                <rect x="4" y="4" width="16" height="16" rx="3" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 10l3-3 3 3M9 14l3 3 3-3" />
+            </svg>
+        );
+    }
+    if (type === 'ramp') {
+        return (
+            <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 18L20 7v11H4z" />
+            </svg>
+        );
+    }
+    return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 19h4v-4h4v-4h4V7h4" />
+        </svg>
+    );
+}
+
+const VALIDATION_CODE_TITLES: Record<string, string> = {
+    no_active_kiosk: 'No active kiosk configured',
+    unreachable_kiosk: 'Kiosk points to missing node',
+    documented_stair_stub_unlinked: 'Stairway not connected',
+    disconnected_node: 'Disconnected navigation node',
+    node_behind_closed_links: 'Only reachable through closed paths',
+    public_room_without_door_node: 'Public room missing doorway node',
+    staff_room_without_door_node: 'Staff room missing doorway node',
+    unreachable_public_room: 'Public room cannot be reached',
+    unreachable_staff_room: 'Staff room in restricted area',
+    floor_without_vertical_or_bridge_link: 'Floor lacks stairs or elevator link',
+    unreachable_floor: 'Floor not reachable from kiosks',
+    building_without_entrance_connection: 'Building lacks entrance connection',
+    accessible_edge_unverified: 'Accessible path not verified',
+    accessible_connector_unverified: 'Accessible connector not verified',
+};
+
+function formatValidationFindingTitle(code: string): string {
+    if (VALIDATION_CODE_TITLES[code]) {
+        return VALIDATION_CODE_TITLES[code];
+    }
+    return code
+        .split('_')
+        .filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ');
+}
+
 export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationPanelProps> = ({
     isDraftEditable,
     canPublish = false,
@@ -120,6 +203,10 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
     const [testerError, setTesterError] = useState<string | null>(null);
     const [testerResult, setTesterResult] = useState<AdminRouteTestResult | null>(null);
 
+    // Validation findings UI filter state
+    const [findingSeverityFilter, setFindingSeverityFilter] = useState<'all' | 'critical' | 'warning'>('all');
+    const [findingBuildingFilter, setFindingBuildingFilter] = useState<number | 'all'>('all');
+
     // Connector form
     const [connName, setConnName] = useState('');
     const [connType, setConnType] = useState<ConnectorType>('stairs');
@@ -132,6 +219,12 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
     const [stopNodeId, setStopNodeId] = useState<number | ''>('');
     const [stopUp, setStopUp] = useState(true);
     const [stopDown, setStopDown] = useState(true);
+
+    // Connector panel UI state
+    const [connectorDrawerOpen, setConnectorDrawerOpen] = useState(false);
+    const [openMenuConnectorId, setOpenMenuConnectorId] = useState<number | null>(null);
+    const [removeStopMenuConnectorId, setRemoveStopMenuConnectorId] = useState<number | null>(null);
+    const [expandedConnectorIds, setExpandedConnectorIds] = useState<number[]>([]);
 
     // Kiosk form
     const [kioskCode, setKioskCode] = useState('');
@@ -149,8 +242,8 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
     const stopFloorNodes = stopFloorId ? allNodes.filter((n) => n.floor_id === Number(stopFloorId)) : [];
 
     return (
-        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-            <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3.5 flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-2.5">
                 {(
                     [
                         ['connectors', `Floor Connectors (${buildingConnectors.length})`],
@@ -170,10 +263,10 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                         key={tabKey}
                         type="button"
                         onClick={() => setActiveTab(tabKey)}
-                        className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
+                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
                             activeTab === tabKey
-                                ? 'bg-slate-900 text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                ? 'bg-brand-700 text-white shadow-xs'
+                                : 'bg-brand-50 text-brand-800 hover:bg-brand-100'
                         }`}
                     >
                         {tabLabel}
@@ -183,261 +276,464 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
 
             {/* TAB 1: Multi-floor Vertical Connectors */}
             {activeTab === 'connectors' && (
-                <div className="grid gap-4 lg:grid-cols-2">
-                    <div className="space-y-2">
-                        <h3 className="text-xs font-bold uppercase text-slate-600">
+                <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-brand-800">
                             Vertical Connectors (Stairs / Elevators / Ramps)
                         </h3>
-                        {buildingConnectors.length === 0 && (
-                            <p className="text-xs text-slate-500">No vertical connectors added for this building yet.</p>
+                        {isDraftEditable && selectedBuildingId && (
+                            <button
+                                type="button"
+                                onClick={() => setConnectorDrawerOpen(true)}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-800"
+                            >
+                                <span>+ Add connector</span>
+                            </button>
                         )}
-                        <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                            {buildingConnectors.map((conn) => (
-                                <div key={conn.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div>
-                                            <span className="font-semibold text-slate-900">{conn.name}</span>{' '}
-                                            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] uppercase">
-                                                {conn.connector_type}
-                                            </span>{' '}
-                                            {conn.is_accessible && (
-                                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-800">
-                                                    Accessible
+                    </div>
+
+                    {buildingConnectors.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500">
+                            No vertical connectors added for this building yet.
+                        </div>
+                    ) : (
+                        <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
+                            {buildingConnectors.map((conn) => {
+                                const bldg = buildings.find((b) => b.id === conn.building_id);
+                                const sortedStops = [...conn.stops].sort((a, b) => {
+                                    const fa = floors.find((f) => f.id === a.floor_id)?.level_order ?? 0;
+                                    const fb = floors.find((f) => f.id === b.floor_id)?.level_order ?? 0;
+                                    return fa - fb;
+                                });
+                                const isExpanded = expandedConnectorIds.includes(conn.id);
+                                const isMenuOpen = openMenuConnectorId === conn.id;
+                                const isRemovePickerOpen = removeStopMenuConnectorId === conn.id;
+                                const unverifiedStops = sortedStops.filter((s) => !s.is_verified);
+
+                                return (
+                                    <div
+                                        key={conn.id}
+                                        className="rounded-2xl border border-[#EDE9FE] bg-white p-3.5 text-xs shadow-2xs transition hover:border-[#C4B5FD]"
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F5F2FF]">
+                                                    <ConnectorTypeIcon type={conn.connector_type} />
+                                                </div>
+                                                <span className="text-sm font-bold text-slate-900">{conn.name}</span>
+                                                <span className="rounded-full bg-[#EDE9FE] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#5B21B6]">
+                                                    {conn.connector_type}
                                                 </span>
-                                            )}
-                                        </div>
-                                        {isDraftEditable && (
-                                            <div className="flex items-center gap-1">
+                                                {conn.is_accessible && (
+                                                    <span
+                                                        title="Wheelchair accessible"
+                                                        className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
+                                                    >
+                                                        ♿
+                                                    </span>
+                                                )}
+                                                {!conn.is_verified && (
+                                                    <span
+                                                        title="Connector unverified"
+                                                        className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900"
+                                                    >
+                                                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                                                        Draft
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div className="relative flex items-center gap-1.5">
                                                 <button
                                                     type="button"
-                                                    disabled={busy}
                                                     onClick={() =>
-                                                        onVerifyItem(
-                                                            'floor_connector',
-                                                            conn.id,
-                                                            !conn.is_verified,
-                                                            conn.source_reference,
+                                                        setExpandedConnectorIds((prev) =>
+                                                            prev.includes(conn.id)
+                                                                ? prev.filter((id) => id !== conn.id)
+                                                                : [...prev, conn.id],
                                                         )
                                                     }
-                                                    className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                                                        conn.is_verified
-                                                            ? 'bg-emerald-100 text-emerald-800'
-                                                            : 'bg-amber-100 text-amber-900'
-                                                    }`}
+                                                    className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100"
                                                 >
-                                                    {conn.is_verified ? 'Verified' : 'Verify'}
+                                                    {isExpanded ? 'Hide details ▴' : 'Details ▾'}
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={busy}
-                                                    onClick={() => onDeleteConnector(conn.id)}
-                                                    className="rounded px-1.5 py-0.5 text-[10px] text-rose-700 hover:bg-rose-100"
-                                                >
-                                                    Delete
-                                                </button>
+
+                                                {isDraftEditable && (
+                                                    <div className="relative">
+                                                        <button
+                                                            type="button"
+                                                            aria-label={`Actions for ${conn.name}`}
+                                                            onClick={() => {
+                                                                setOpenMenuConnectorId(isMenuOpen ? null : conn.id);
+                                                                setRemoveStopMenuConnectorId(null);
+                                                            }}
+                                                            className="flex h-7 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#EDE9FE] bg-[#F5F2FF] text-sm font-extrabold text-[#5B21B6] transition hover:bg-[#EDE9FE]"
+                                                        >
+                                                            ⋯
+                                                        </button>
+
+                                                        {isMenuOpen && (
+                                                            <div className="absolute right-0 z-20 mt-1.5 w-56 rounded-xl border border-[#EDE9FE] bg-white p-1.5 text-xs shadow-xl">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={busy || unverifiedStops.length === 0}
+                                                                    onClick={async () => {
+                                                                        setOpenMenuConnectorId(null);
+                                                                        for (const st of unverifiedStops) {
+                                                                            await onVerifyItem('floor_connector_stop', st.id, true);
+                                                                        }
+                                                                    }}
+                                                                    className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left font-semibold text-slate-700 hover:bg-[#F5F2FF] disabled:cursor-not-allowed disabled:opacity-45"
+                                                                >
+                                                                    <span>Verify all stops</span>
+                                                                    {unverifiedStops.length > 0 && (
+                                                                        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                                                                            {unverifiedStops.length}
+                                                                        </span>
+                                                                    )}
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={busy}
+                                                                    onClick={async () => {
+                                                                        setOpenMenuConnectorId(null);
+                                                                        await onVerifyItem(
+                                                                            'floor_connector',
+                                                                            conn.id,
+                                                                            !conn.is_verified,
+                                                                            conn.source_reference,
+                                                                        );
+                                                                    }}
+                                                                    className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left font-semibold text-slate-700 hover:bg-[#F5F2FF]"
+                                                                >
+                                                                    <span>
+                                                                        {conn.is_verified ? 'Mark connector unverified' : 'Verify connector'}
+                                                                    </span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={busy || sortedStops.length === 0}
+                                                                    onClick={() =>
+                                                                        setRemoveStopMenuConnectorId(
+                                                                            isRemovePickerOpen ? null : conn.id,
+                                                                        )
+                                                                    }
+                                                                    className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left font-semibold text-slate-700 hover:bg-[#F5F2FF] disabled:cursor-not-allowed disabled:opacity-45"
+                                                                >
+                                                                    <span>Remove stop…</span>
+                                                                    <span className="text-[10px] text-slate-400">
+                                                                        {isRemovePickerOpen ? '▴' : '▾'}
+                                                                    </span>
+                                                                </button>
+
+                                                                {isRemovePickerOpen && sortedStops.length > 0 && (
+                                                                    <div className="my-1 max-h-32 space-y-1 overflow-y-auto rounded-lg border border-slate-100 bg-slate-50 p-1">
+                                                                        {sortedStops.map((st) => {
+                                                                            const fl = floors.find((f) => f.id === st.floor_id);
+                                                                            return (
+                                                                                <button
+                                                                                    key={`rm-${st.id}`}
+                                                                                    type="button"
+                                                                                    disabled={busy}
+                                                                                    onClick={async () => {
+                                                                                        setOpenMenuConnectorId(null);
+                                                                                        setRemoveStopMenuConnectorId(null);
+                                                                                        await onRemoveConnectorStop(st.id);
+                                                                                    }}
+                                                                                    className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1 text-left text-[11px] font-medium text-rose-700 hover:bg-rose-50"
+                                                                                >
+                                                                                    <span className="truncate">
+                                                                                        {fl ? formatCompactFloorChipName(fl.display_name, bldg?.name) : `Floor ${st.floor_id}`}
+                                                                                    </span>
+                                                                                    <span>Remove</span>
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                )}
+
+                                                                <div className="my-1 border-t border-slate-100" />
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={busy}
+                                                                    onClick={async () => {
+                                                                        setOpenMenuConnectorId(null);
+                                                                        await onDeleteConnector(conn.id);
+                                                                    }}
+                                                                    className="flex w-full cursor-pointer items-center rounded-lg px-2.5 py-1.5 text-left font-semibold text-rose-700 hover:bg-rose-50"
+                                                                >
+                                                                    Delete connector
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* Compact Floor Chain */}
+                                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                                            {sortedStops.length === 0 ? (
+                                                <span className="text-[11px] italic text-slate-400">
+                                                    No floor stops linked yet
+                                                </span>
+                                            ) : (
+                                                sortedStops.map((stop, idx) => {
+                                                    const fl = floors.find((f) => f.id === stop.floor_id);
+                                                    const nd = allNodes.find((n) => n.id === stop.nav_node_id);
+                                                    const chipName = fl
+                                                        ? formatCompactFloorChipName(fl.display_name, bldg?.name)
+                                                        : 'Floor';
+                                                    const arrow = formatDirectionArrows(stop.can_go_up, stop.can_go_down);
+                                                    const tooltipText = `Node #${stop.nav_node_id}${nd?.label ? ` (${nd.label})` : ''} · ${stop.is_verified ? 'Verified' : 'Unverified'}`;
+
+                                                    return (
+                                                        <React.Fragment key={stop.id}>
+                                                            {idx > 0 && (
+                                                                <span className="text-xs font-bold text-[#7C3AED]/70" aria-hidden="true">
+                                                                    ↔
+                                                                </span>
+                                                            )}
+                                                            <span
+                                                                title={tooltipText}
+                                                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                                                                    stop.is_verified
+                                                                        ? 'border-[#EDE9FE] bg-[#F5F2FF] text-[#3B0764]'
+                                                                        : 'border-amber-200 bg-amber-50/80 text-amber-950'
+                                                                }`}
+                                                            >
+                                                                {!stop.is_verified && (
+                                                                    <span
+                                                                        className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
+                                                                        title="Unverified stop"
+                                                                    />
+                                                                )}
+                                                                <span>{chipName}</span>
+                                                                <span className="text-[11px] font-bold text-[#5B21B6]">{arrow}</span>
+                                                            </span>
+                                                        </React.Fragment>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+
+                                        {/* Expandable Details Row (raw node IDs & full floor details) */}
+                                        {isExpanded && sortedStops.length > 0 && (
+                                            <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2">
+                                                {sortedStops.map((stop) => {
+                                                    const fl = floors.find((f) => f.id === stop.floor_id);
+                                                    const nd = allNodes.find((n) => n.id === stop.nav_node_id);
+                                                    const arrow = formatDirectionArrows(stop.can_go_up, stop.can_go_down);
+                                                    return (
+                                                        <div
+                                                            key={`detail-${stop.id}`}
+                                                            className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700"
+                                                        >
+                                                            <span className="min-w-0 truncate">
+                                                                <strong className="text-slate-900">
+                                                                    {fl?.display_name ?? `Floor #${stop.floor_id}`}
+                                                                </strong>{' '}
+                                                                · Node #{stop.nav_node_id}
+                                                                {nd?.label ? ` (${nd.label})` : ''}
+                                                            </span>
+                                                            <span className="flex shrink-0 items-center gap-2 font-semibold">
+                                                                <span className="text-[#5B21B6]">{arrow}</span>
+                                                                <span
+                                                                    className={
+                                                                        stop.is_verified ? 'text-emerald-700' : 'text-amber-700'
+                                                                    }
+                                                                >
+                                                                    {stop.is_verified ? 'Verified' : 'Unverified'}
+                                                                </span>
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
                                         )}
                                     </div>
-                                    <div className="mt-1.5 space-y-1 pl-2">
-                                        {conn.stops.map((stop) => {
-                                            const fl = floors.find((f) => f.id === stop.floor_id);
-                                            const nd = allNodes.find((n) => n.id === stop.nav_node_id);
-                                            return (
-                                                <div
-                                                    key={stop.id}
-                                                    className="flex items-center justify-between rounded bg-white px-2 py-1 text-[11px]"
-                                                >
-                                                    <span>
-                                                        {fl?.display_name ?? `Floor #${stop.floor_id}`} → Node #
-                                                        {stop.nav_node_id} {nd?.label ? `(${nd.label})` : ''} [
-                                                        {stop.can_go_up ? 'UP' : ''}
-                                                        {stop.can_go_up && stop.can_go_down ? '/' : ''}
-                                                        {stop.can_go_down ? 'DN' : ''}]
-                                                    </span>
-                                                    {isDraftEditable && (
-                                                        <div className="flex items-center gap-1">
-                                                            <button
-                                                                type="button"
-                                                                disabled={busy}
-                                                                onClick={() =>
-                                                                    onVerifyItem(
-                                                                        'floor_connector_stop',
-                                                                        stop.id,
-                                                                        !stop.is_verified,
-                                                                    )
-                                                                }
-                                                                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                                                                    stop.is_verified
-                                                                        ? 'bg-emerald-100 text-emerald-800'
-                                                                        : 'bg-amber-100 text-amber-900'
-                                                                }`}
-                                                            >
-                                                                {stop.is_verified ? 'OK' : 'Verify'}
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                disabled={busy}
-                                                                onClick={() => onRemoveConnectorStop(stop.id)}
-                                                                className="text-rose-600 hover:underline"
-                                                            >
-                                                                ×
-                                                            </button>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
-                    </div>
+                    )}
 
-                    {isDraftEditable && selectedBuildingId && (
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            <form
-                                onSubmit={async (e) => {
-                                    e.preventDefault();
-                                    if (!connName.trim() || !connSource.trim()) return;
-                                    await onCreateConnector({
-                                        building_id: selectedBuildingId,
-                                        name: connName.trim(),
-                                        connector_type: connType,
-                                        is_accessible: connAccessible,
-                                        source_reference: connSource.trim(),
-                                    });
-                                    setConnName('');
-                                }}
-                                className="space-y-2 rounded-lg border border-slate-200 p-2.5 text-xs"
-                            >
-                                <div className="font-semibold text-slate-800">New Vertical Connector</div>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="e.g. West Stairway / Elevator"
-                                    value={connName}
-                                    onChange={(e) => setConnName(e.target.value)}
-                                    className="w-full rounded border border-slate-300 px-2 py-1"
-                                />
-                                <select
-                                    value={connType}
-                                    onChange={(e) => setConnType(e.target.value as ConnectorType)}
-                                    className="w-full rounded border border-slate-300 px-2 py-1"
-                                >
-                                    {CONNECTOR_TYPE_OPTIONS.map((opt) => (
-                                        <option key={opt.value} value={opt.value}>
-                                            {opt.label}
-                                        </option>
-                                    ))}
-                                </select>
-                                <label className="flex items-center gap-1.5 text-[11px]">
-                                    <input
-                                        type="checkbox"
-                                        checked={connAccessible}
-                                        onChange={(e) => setConnAccessible(e.target.checked)}
-                                    />
-                                    Wheelchair accessible (draft flag)
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="Source reference"
-                                    value={connSource}
-                                    onChange={(e) => setConnSource(e.target.value)}
-                                    className="w-full rounded border border-slate-300 px-2 py-1"
-                                />
-                                <button
-                                    type="submit"
-                                    disabled={busy}
-                                    className="w-full rounded bg-slate-900 py-1 font-medium text-white hover:bg-slate-800"
-                                >
-                                    Create Connector
-                                </button>
-                            </form>
-
-                            <form
-                                onSubmit={async (e) => {
-                                    e.preventDefault();
-                                    if (!stopConnectorId || !stopFloorId || !stopNodeId) return;
-                                    await onAddConnectorStop(Number(stopConnectorId), {
-                                        floor_id: Number(stopFloorId),
-                                        nav_node_id: Number(stopNodeId),
-                                        can_go_up: stopUp,
-                                        can_go_down: stopDown,
-                                    });
-                                    setStopNodeId('');
-                                }}
-                                className="space-y-2 rounded-lg border border-slate-200 p-2.5 text-xs"
-                            >
-                                <div className="font-semibold text-slate-800">Link Floor Stop to Connector</div>
-                                <select
-                                    required
-                                    value={stopConnectorId}
-                                    onChange={(e) => setStopConnectorId(e.target.value ? Number(e.target.value) : '')}
-                                    className="w-full rounded border border-slate-300 px-2 py-1"
-                                >
-                                    <option value="">Select connector...</option>
-                                    {buildingConnectors.map((c) => (
-                                        <option key={c.id} value={c.id}>
-                                            {c.name} ({c.connector_type})
-                                        </option>
-                                    ))}
-                                </select>
-                                <select
-                                    required
-                                    value={stopFloorId}
-                                    onChange={(e) => {
-                                        setStopFloorId(e.target.value ? Number(e.target.value) : '');
-                                        setStopNodeId('');
-                                    }}
-                                    className="w-full rounded border border-slate-300 px-2 py-1"
-                                >
-                                    <option value="">Select floor...</option>
-                                    {buildingFloors.map((f) => (
-                                        <option key={f.id} value={f.id}>
-                                            {f.display_name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <select
-                                    required
-                                    value={stopNodeId}
-                                    onChange={(e) => setStopNodeId(e.target.value ? Number(e.target.value) : '')}
-                                    className="w-full rounded border border-slate-300 px-2 py-1"
-                                >
-                                    <option value="">Select node on floor...</option>
-                                    {stopFloorNodes.map((n) => (
-                                        <option key={n.id} value={n.id}>
-                                            #{n.id} {n.label || n.node_type}
-                                        </option>
-                                    ))}
-                                </select>
-                                <div className="flex gap-3 text-[11px]">
-                                    <label className="flex items-center gap-1">
-                                        <input
-                                            type="checkbox"
-                                            checked={stopUp}
-                                            onChange={(e) => setStopUp(e.target.checked)}
-                                        />
-                                        Can Go Up
-                                    </label>
-                                    <label className="flex items-center gap-1">
-                                        <input
-                                            type="checkbox"
-                                            checked={stopDown}
-                                            onChange={(e) => setStopDown(e.target.checked)}
-                                        />
-                                        Can Go Down
-                                    </label>
+                    {/* Modal / Drawer for Creating Connector & Linking Floor Stops */}
+                    {isDraftEditable && selectedBuildingId && connectorDrawerOpen && (
+                        <div
+                            className="fixed inset-0 z-50 flex items-center justify-center bg-brand-900/60 p-4 backdrop-blur-xs"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="connector-drawer-title"
+                        >
+                            <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#EDE9FE] bg-white shadow-2xl">
+                                <div className="flex items-center justify-between bg-gradient-to-r from-[#3B0764] via-[#5B21B6] to-[#7C3AED] px-5 py-3.5 text-white">
+                                    <div>
+                                        <h4 id="connector-drawer-title" className="text-sm font-bold">
+                                            Add Vertical Connector or Floor Stop
+                                        </h4>
+                                        <p className="text-[11px] text-purple-100">
+                                            Create a stairway, elevator, or ramp, or link a node stop on a floor.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        aria-label="Close connector modal"
+                                        onClick={() => setConnectorDrawerOpen(false)}
+                                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-white/15 text-sm font-bold text-white transition hover:bg-white/25"
+                                    >
+                                        ✕
+                                    </button>
                                 </div>
-                                <button
-                                    type="submit"
-                                    disabled={busy}
-                                    className="w-full rounded bg-sky-700 py-1 font-medium text-white hover:bg-sky-800"
-                                >
-                                    Add Stop
-                                </button>
-                            </form>
+
+                                <div className="grid gap-4 p-5 sm:grid-cols-2">
+                                    <form
+                                        onSubmit={async (e) => {
+                                            e.preventDefault();
+                                            if (!connName.trim() || !connSource.trim()) return;
+                                            await onCreateConnector({
+                                                building_id: selectedBuildingId,
+                                                name: connName.trim(),
+                                                connector_type: connType,
+                                                is_accessible: connAccessible,
+                                                source_reference: connSource.trim(),
+                                            });
+                                            setConnName('');
+                                        }}
+                                        className="space-y-2.5 rounded-xl border border-[#EDE9FE] bg-[#F5F2FF]/60 p-3.5 text-xs"
+                                    >
+                                        <div className="font-bold text-brand-900">New Vertical Connector</div>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="e.g. West Stairway / Elevator"
+                                            value={connName}
+                                            onChange={(e) => setConnName(e.target.value)}
+                                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:border-brand-700 focus:outline-none"
+                                        />
+                                        <select
+                                            value={connType}
+                                            onChange={(e) => setConnType(e.target.value as ConnectorType)}
+                                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:border-brand-700 focus:outline-none"
+                                        >
+                                            {CONNECTOR_TYPE_OPTIONS.map((opt) => (
+                                                <option key={opt.value} value={opt.value}>
+                                                    {opt.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                                            <input
+                                                type="checkbox"
+                                                checked={connAccessible}
+                                                onChange={(e) => setConnAccessible(e.target.checked)}
+                                            />
+                                            Wheelchair accessible
+                                        </label>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="Source reference"
+                                            value={connSource}
+                                            onChange={(e) => setConnSource(e.target.value)}
+                                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:border-brand-700 focus:outline-none"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={busy}
+                                            className="w-full cursor-pointer rounded-lg bg-brand-700 py-2 font-semibold text-white transition hover:bg-brand-800"
+                                        >
+                                            Create Connector
+                                        </button>
+                                    </form>
+
+                                    <form
+                                        onSubmit={async (e) => {
+                                            e.preventDefault();
+                                            if (!stopConnectorId || !stopFloorId || !stopNodeId) return;
+                                            await onAddConnectorStop(Number(stopConnectorId), {
+                                                floor_id: Number(stopFloorId),
+                                                nav_node_id: Number(stopNodeId),
+                                                can_go_up: stopUp,
+                                                can_go_down: stopDown,
+                                            });
+                                            setStopNodeId('');
+                                        }}
+                                        className="space-y-2.5 rounded-xl border border-[#EDE9FE] bg-[#F5F2FF]/60 p-3.5 text-xs"
+                                    >
+                                        <div className="font-bold text-brand-900">Link Floor Stop</div>
+                                        <select
+                                            required
+                                            value={stopConnectorId}
+                                            onChange={(e) => setStopConnectorId(e.target.value ? Number(e.target.value) : '')}
+                                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:border-brand-700 focus:outline-none"
+                                        >
+                                            <option value="">Select connector...</option>
+                                            {buildingConnectors.map((c) => (
+                                                <option key={c.id} value={c.id}>
+                                                    {c.name} ({c.connector_type})
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <select
+                                            required
+                                            value={stopFloorId}
+                                            onChange={(e) => {
+                                                setStopFloorId(e.target.value ? Number(e.target.value) : '');
+                                                setStopNodeId('');
+                                            }}
+                                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:border-brand-700 focus:outline-none"
+                                        >
+                                            <option value="">Select floor...</option>
+                                            {buildingFloors.map((f) => (
+                                                <option key={f.id} value={f.id}>
+                                                    {f.display_name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <select
+                                            required
+                                            value={stopNodeId}
+                                            onChange={(e) => setStopNodeId(e.target.value ? Number(e.target.value) : '')}
+                                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:border-brand-700 focus:outline-none"
+                                        >
+                                            <option value="">Select node on floor...</option>
+                                            {stopFloorNodes.map((n) => (
+                                                <option key={n.id} value={n.id}>
+                                                    #{n.id} {n.label || n.node_type}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <div className="space-y-1 text-[11px]">
+                                            <div className="font-semibold text-slate-700">Allow going up / down</div>
+                                            <div className="flex gap-4">
+                                                <label className="flex items-center gap-1">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={stopUp}
+                                                        onChange={(e) => setStopUp(e.target.checked)}
+                                                    />
+                                                    Up (↑)
+                                                </label>
+                                                <label className="flex items-center gap-1">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={stopDown}
+                                                        onChange={(e) => setStopDown(e.target.checked)}
+                                                    />
+                                                    Down (↓)
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            disabled={busy}
+                                            className="w-full cursor-pointer rounded-lg bg-brand-700 py-2 font-semibold text-white transition hover:bg-brand-800"
+                                        >
+                                            Add Stop
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
                         </div>
                     )}
                 </div>
@@ -451,7 +747,7 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                         {kiosks.map((k) => (
                             <div
                                 key={k.id}
-                                className="flex items-center justify-between rounded border border-slate-200 bg-slate-50 px-2.5 py-2"
+                                className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2"
                             >
                                 <div>
                                     <div className="font-semibold text-slate-900">
@@ -469,7 +765,7 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                             onClick={() =>
                                                 onVerifyItem('kiosk', k.id, !k.is_verified, k.source_reference)
                                             }
-                                            className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                                            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
                                                 k.is_verified
                                                     ? 'bg-emerald-100 text-emerald-800'
                                                     : 'bg-amber-100 text-amber-900'
@@ -481,7 +777,7 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                             type="button"
                                             disabled={busy}
                                             onClick={() => onDeleteKiosk(k.id)}
-                                            className="rounded px-1.5 py-0.5 text-[10px] text-rose-700 hover:bg-rose-100"
+                                            className="rounded-md px-1.5 py-0.5 text-[10px] text-rose-700 hover:bg-rose-100"
                                         >
                                             Delete
                                         </button>
@@ -508,9 +804,9 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                 setKioskName('');
                                 setKioskNodeId('');
                             }}
-                            className="space-y-2 rounded-lg border border-slate-200 p-2.5 text-xs"
+                            className="space-y-2 rounded-xl border border-brand-100 bg-brand-50/40 p-3 text-xs"
                         >
-                            <div className="font-semibold text-slate-800">Assign Kiosk to Node</div>
+                            <div className="font-bold text-brand-900">Assign Kiosk to Node</div>
                             <div className="grid grid-cols-3 gap-1.5">
                                 <input
                                     type="text"
@@ -518,7 +814,7 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                     placeholder="Code"
                                     value={kioskCode}
                                     onChange={(e) => setKioskCode(e.target.value)}
-                                    className="rounded border border-slate-300 px-2 py-1 uppercase"
+                                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 uppercase focus:border-brand-700 focus:outline-none"
                                 />
                                 <input
                                     type="text"
@@ -526,14 +822,14 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                     placeholder="Kiosk Name"
                                     value={kioskName}
                                     onChange={(e) => setKioskName(e.target.value)}
-                                    className="col-span-2 rounded border border-slate-300 px-2 py-1"
+                                    className="col-span-2 rounded-lg border border-slate-300 bg-white px-2 py-1 focus:border-brand-700 focus:outline-none"
                                 />
                             </div>
                             <select
                                 required
                                 value={kioskNodeId}
                                 onChange={(e) => setKioskNodeId(e.target.value ? Number(e.target.value) : '')}
-                                className="w-full rounded border border-slate-300 px-2 py-1"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                             >
                                 <option value="">Select node on current floor...</option>
                                 {floorNodes.map((n) => (
@@ -547,12 +843,12 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                 placeholder="Source reference"
                                 value={kioskSource}
                                 onChange={(e) => setKioskSource(e.target.value)}
-                                className="w-full rounded border border-slate-300 px-2 py-1"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 focus:border-brand-700 focus:outline-none"
                             />
                             <button
                                 type="submit"
                                 disabled={busy}
-                                className="w-full rounded bg-pink-700 py-1 font-medium text-white hover:bg-pink-800"
+                                className="w-full rounded-lg bg-brand-700 py-1.5 font-semibold text-white transition hover:bg-brand-800"
                             >
                                 Assign Kiosk
                             </button>
@@ -563,26 +859,26 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
 
             {/* TAB 3: D-2 Unverified Readiness Queue */}
             {activeTab === 'verification' && (
-                <div className="space-y-2 text-xs">
+                <div className="space-y-2.5 text-xs">
                     <div className="flex items-center justify-between text-slate-600">
                         <span>
-                            <strong>D-2 Rule:</strong> Draft or unverified items must be confirmed one-by-one with a valid
+                            <strong className="text-brand-800">D-2 Rule:</strong> Draft or unverified items must be confirmed one-by-one with a valid
                             source reference before publishing is allowed.
                         </span>
                     </div>
                     {!readiness || readiness.unverified_items.length === 0 ? (
-                        <div className="rounded border border-emerald-200 bg-emerald-50 p-3 font-medium text-emerald-800">
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 font-medium text-emerald-800">
                             Zero unverified items remain in this draft version.
                         </div>
                     ) : (
-                        <div className="max-h-56 divide-y divide-slate-200 overflow-y-auto rounded border border-slate-200">
+                        <div className="max-h-56 divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200">
                             {readiness.unverified_items.map((item) => (
                                 <div
                                     key={`${item.entity_type}-${item.id}`}
-                                    className="flex items-center justify-between px-3 py-1.5"
+                                    className="flex items-center justify-between px-3 py-2 even:bg-brand-50/25"
                                 >
                                     <div>
-                                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-900">
+                                        <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-900">
                                             {item.entity_type}
                                         </span>{' '}
                                         <span className="font-medium text-slate-900">{item.label}</span>
@@ -604,7 +900,7 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                     item.source_reference ?? undefined,
                                                 )
                                             }
-                                            className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
                                         >
                                             Confirm &amp; Verify
                                         </button>
@@ -617,236 +913,430 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
             )}
 
             {/* TAB 4: Connectivity Validation, Missing-Data Report & Dual Route Tester */}
-            {activeTab === 'validation' && (
-                <div className="space-y-4 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span
-                                className={`rounded px-2.5 py-1 font-bold ${
-                                    validation?.can_publish
-                                        ? 'bg-emerald-100 text-emerald-900'
-                                        : 'bg-rose-100 text-rose-900'
-                                }`}
-                            >
-                                Publish Gate: {validation?.can_publish ? 'READY' : 'BLOCKED'}
-                            </span>
-                            <span className="rounded bg-rose-50 px-2 py-1 font-semibold text-rose-800">
-                                Critical Blockers: {validation?.critical_count ?? 0}
-                            </span>
-                            <span className="rounded bg-amber-50 px-2 py-1 font-semibold text-amber-900">
-                                Missing-Data Warnings: {validation?.warning_count ?? 0}
-                            </span>
-                            <span className="rounded bg-slate-100 px-2 py-1 font-semibold text-slate-800">
-                                Unverified D-2: {validation?.missing_data.unverified_items_count ?? readiness?.unverified_count ?? 0}
-                            </span>
-                            {!canPublish && (
-                                <span className="rounded border border-slate-300 bg-slate-100 px-2 py-1 font-semibold text-slate-700">
-                                    Publish: Administrator Only
-                                </span>
-                            )}
-                        </div>
+            {activeTab === 'validation' &&
+                (() => {
+                    const criticalCount = validation?.critical_count ?? 0;
+                    const warningCount = validation?.warning_count ?? 0;
+                    const unverifiedCount =
+                        validation?.missing_data.unverified_items_count ?? readiness?.unverified_count ?? 0;
+                    const blockedOnlyByUnverified =
+                        Boolean(validation) &&
+                        !validation?.can_publish &&
+                        criticalCount === 0 &&
+                        unverifiedCount > 0;
 
-                        {onRefreshValidation && (
-                            <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void onRefreshValidation()}
-                                className="rounded bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                            >
-                                Re-run Validation Check
-                            </button>
-                        )}
-                    </div>
+                    const allFindings = [
+                        ...(validation?.critical_failures ?? []),
+                        ...(validation?.warnings ?? []),
+                    ];
+                    const filteredFindings = allFindings.filter((item) => {
+                        if (findingSeverityFilter !== 'all' && item.severity !== findingSeverityFilter) {
+                            return false;
+                        }
+                        if (
+                            findingBuildingFilter !== 'all' &&
+                            item.building_id !== Number(findingBuildingFilter)
+                        ) {
+                            return false;
+                        }
+                        return true;
+                    });
 
-                    {validation && (
-                        <div className="grid gap-3 lg:grid-cols-2">
-                            {/* Critical Blockers & Warnings */}
-                            <div className="space-y-2 rounded-lg border border-slate-200 p-2.5">
-                                <div className="font-bold text-slate-800">
-                                    Connectivity &amp; Missing-Data Findings (Click to Jump &amp; Fix)
+                    return (
+                        <div className="space-y-4 text-xs">
+                            {/* Status Chips Row */}
+                            <div className="flex flex-wrap items-center justify-between gap-2.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span
+                                        className={`rounded-full px-3 py-1 font-bold ${
+                                            validation?.can_publish
+                                                ? 'bg-emerald-100 text-emerald-900'
+                                                : 'bg-rose-100 text-rose-900'
+                                        }`}
+                                    >
+                                        Publish Gate: {validation?.can_publish ? 'READY' : 'BLOCKED'}
+                                    </span>
+
+                                    {blockedOnlyByUnverified && (
+                                        <span className="inline-flex flex-wrap items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-semibold text-amber-950">
+                                            <span>
+                                                Publish blocked: {unverifiedCount.toLocaleString()}{' '}
+                                                {unverifiedCount === 1 ? 'item needs' : 'items need'} verification
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveTab('verification')}
+                                                className="cursor-pointer rounded-full bg-[#5B21B6] px-2.5 py-0.5 text-[11px] font-bold text-white transition hover:bg-[#4C1D95]"
+                                            >
+                                                Open Unverified Queue
+                                            </button>
+                                        </span>
+                                    )}
+
+                                    <span className="rounded-full bg-rose-50 px-2.5 py-1 font-semibold text-rose-800">
+                                        Critical: {criticalCount}
+                                    </span>
+                                    <span className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-900">
+                                        Warnings: {warningCount}
+                                    </span>
+                                    {!blockedOnlyByUnverified && (
+                                        <span className="rounded-full bg-brand-50 px-2.5 py-1 font-semibold text-brand-800">
+                                            Unverified: {unverifiedCount.toLocaleString()}
+                                        </span>
+                                    )}
+                                    {!canPublish && (
+                                        <span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 font-semibold text-slate-700">
+                                            Publish: Administrator Only
+                                        </span>
+                                    )}
                                 </div>
 
-                                {validation.critical_failures.length === 0 && validation.warnings.length === 0 ? (
-                                    <div className="rounded border border-emerald-200 bg-emerald-50 p-2 text-emerald-900">
-                                        Zero connectivity blockers or missing-data warnings found.
-                                    </div>
-                                ) : (
-                                    <div className="max-h-60 space-y-1 overflow-y-auto pr-1">
-                                        {validation.critical_failures.map((f, idx) => (
-                                            <button
-                                                key={`crit-${f.code}-${idx}`}
-                                                type="button"
-                                                onClick={() => onFocusFinding?.(f)}
-                                                className="block w-full rounded border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-left hover:bg-rose-100"
-                                            >
-                                                <div className="font-bold text-rose-900">
-                                                    [CRITICAL · {f.code}] {f.label}
-                                                </div>
-                                                <div className="text-[11px] text-rose-800">{f.message}</div>
-                                            </button>
-                                        ))}
-                                        {validation.warnings.map((w, idx) => (
-                                            <button
-                                                key={`warn-${w.code}-${idx}`}
-                                                type="button"
-                                                onClick={() => onFocusFinding?.(w)}
-                                                className="block w-full rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-left hover:bg-amber-100"
-                                            >
-                                                <div className="font-semibold text-amber-950">
-                                                    [WARNING · {w.code}] {w.label}
-                                                </div>
-                                                <div className="text-[11px] text-amber-900">{w.message}</div>
-                                            </button>
-                                        ))}
-                                    </div>
+                                {onRefreshValidation && (
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => void onRefreshValidation()}
+                                        className="cursor-pointer rounded-xl bg-brand-700 px-3.5 py-1.5 font-semibold text-white shadow-2xs transition hover:bg-brand-800 disabled:opacity-50"
+                                    >
+                                        Re-run validation
+                                    </button>
                                 )}
                             </div>
 
-                            {/* Dual-Mode Admin Route Tester */}
-                            <div className="space-y-2 rounded-lg border border-slate-200 p-2.5">
-                                <div className="font-bold text-slate-800">
-                                    Admin Route Tester (Standard vs. Accessible)
-                                </div>
-                                <form
-                                    onSubmit={async (e) => {
-                                        e.preventDefault();
-                                        if (!onTestRoute || !testerOriginId || !testerDestRoomId) return;
-                                        setTesterBusy(true);
-                                        setTesterError(null);
-                                        try {
-                                            const res = await onTestRoute(Number(testerOriginId), [Number(testerDestRoomId)]);
-                                            setTesterResult(res);
-                                        } catch (err) {
-                                            setTesterError(err instanceof Error ? err.message : 'Route test failed.');
-                                        } finally {
-                                            setTesterBusy(false);
-                                        }
-                                    }}
-                                    className="grid gap-1.5 sm:grid-cols-[1fr_1fr_auto]"
-                                >
-                                    <select
-                                        required
-                                        value={testerOriginId}
-                                        onChange={(e) => setTesterOriginId(e.target.value ? Number(e.target.value) : '')}
-                                        className="rounded border border-slate-300 px-2 py-1"
-                                    >
-                                        <option value="">Origin node...</option>
-                                        {allNodes
-                                            .filter((n) => n.label && ['building_entrance', 'kiosk', 'landmark', 'hallway', 'outdoor_walkway'].includes(n.node_type))
-                                            .map((n) => {
-                                                const b = buildings.find((bg) => bg.id === n.building_id);
-                                                return (
-                                                    <option key={n.id} value={n.id}>
-                                                        #{n.id} {n.label} ({n.is_outdoor ? 'Outdoors' : b?.code ?? '?'})
-                                                    </option>
-                                                );
-                                            })}
-                                    </select>
+                            {validation && (
+                                <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+                                    {/* Left: Filterable Readable Findings List */}
+                                    <div className="min-w-0 space-y-2.5 overflow-hidden rounded-2xl border border-[#EDE9FE] bg-white p-3.5 shadow-2xs">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="font-bold text-slate-800">
+                                                Connectivity &amp; Missing-Data Findings ({filteredFindings.length})
+                                            </div>
+                                            <span className="text-[11px] text-slate-500">Click any item to jump &amp; fix</span>
+                                        </div>
 
-                                    <select
-                                        required
-                                        value={testerDestRoomId}
-                                        onChange={(e) => setTesterDestRoomId(e.target.value ? Number(e.target.value) : '')}
-                                        className="rounded border border-slate-300 px-2 py-1"
-                                    >
-                                        <option value="">Destination room...</option>
-                                        {rooms
-                                            .filter((r) => !r.staff_only && r.primary_node_id !== null)
-                                            .map((r) => {
-                                                const b = buildings.find((bg) => bg.id === r.building_id);
-                                                return (
-                                                    <option key={r.id} value={r.id}>
-                                                        {r.name} ({b?.code ?? '?'})
-                                                    </option>
-                                                );
-                                            })}
-                                    </select>
-
-                                    <button
-                                        type="submit"
-                                        disabled={testerBusy || !onTestRoute}
-                                        className="rounded bg-sky-700 px-3 py-1 font-bold text-white hover:bg-sky-800 disabled:opacity-50"
-                                    >
-                                        {testerBusy ? 'Testing...' : 'Test Both'}
-                                    </button>
-                                </form>
-
-                                {testerError && (
-                                    <div className="rounded border border-rose-300 bg-rose-50 px-2 py-1 text-rose-800">
-                                        {testerError}
-                                    </div>
-                                )}
-
-                                {testerResult && (
-                                    <div className="grid gap-2 sm:grid-cols-2">
-                                        {([testerResult.standard, testerResult.accessible] as const).map((side) => (
-                                            <div
-                                                key={side.route_mode}
-                                                className={`space-y-1 rounded border p-2 ${
-                                                    side.route_found
-                                                        ? 'border-emerald-300 bg-emerald-50/50'
-                                                        : 'border-rose-300 bg-rose-50/60'
-                                                }`}
-                                            >
-                                                <div className="flex items-center justify-between font-bold uppercase">
-                                                    <span>{side.route_mode}</span>
-                                                    <span>
-                                                        {side.route_found
-                                                            ? `${side.step_count} steps · ${side.display_total_distance ?? ''}`
-                                                            : side.error_code ?? 'NO ROUTE'}
-                                                    </span>
+                                        {/* Filter Row */}
+                                        {allFindings.length > 0 && (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-1.5">
+                                                <div className="flex flex-wrap items-center gap-1">
+                                                    {(
+                                                        [
+                                                            ['all', `All (${allFindings.length})`],
+                                                            ['critical', `Critical (${criticalCount})`],
+                                                            ['warning', `Warnings (${warningCount})`],
+                                                        ] as const
+                                                    ).map(([sevKey, sevLabel]) => (
+                                                        <button
+                                                            key={sevKey}
+                                                            type="button"
+                                                            onClick={() => setFindingSeverityFilter(sevKey)}
+                                                            className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                                                                findingSeverityFilter === sevKey
+                                                                    ? 'bg-[#5B21B6] text-white shadow-2xs'
+                                                                    : 'bg-white text-slate-600 hover:bg-[#F5F2FF] hover:text-[#5B21B6]'
+                                                            }`}
+                                                        >
+                                                            {sevLabel}
+                                                        </button>
+                                                    ))}
                                                 </div>
-                                                {side.route_found ? (
-                                                    <>
-                                                        {onHighlightEdges && side.steps && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    const eids = (side.steps ?? []).flatMap(
-                                                                        (s) => s.edge_ids ?? (s.edge_id ? [s.edge_id] : []),
-                                                                    );
-                                                                    onHighlightEdges(eids);
-                                                                }}
-                                                                className="rounded border border-emerald-500 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-50"
-                                                            >
-                                                                Highlight on Floor Plan
-                                                            </button>
-                                                        )}
-                                                        <ol className="max-h-36 list-decimal space-y-0.5 overflow-y-auto pl-4 text-[11px] text-slate-800">
-                                                            {(side.steps ?? []).map((s) => (
-                                                                <li key={s.step_index}>
-                                                                    <strong>{s.step_type ?? 'STEP'}:</strong> {s.instruction}{' '}
-                                                                    <span className="text-slate-500">[{s.display_distance ?? ''}]</span>
-                                                                </li>
-                                                            ))}
-                                                        </ol>
-                                                    </>
-                                                ) : (
-                                                    <div className="space-y-1 text-[11px] text-rose-900">
-                                                        <div>{side.error_reason}</div>
-                                                        {side.blocking_links?.map((b) => (
-                                                            <div key={`${b.edge_id}-${b.blocking_reason}`} className="font-mono text-[10px]">
-                                                                • Edge #{b.edge_id}: {b.from_label} → {b.to_label} [{b.blocking_reason}]
+
+                                                <select
+                                                    aria-label="Filter findings by building"
+                                                    value={findingBuildingFilter}
+                                                    onChange={(e) =>
+                                                        setFindingBuildingFilter(
+                                                            e.target.value === 'all' ? 'all' : Number(e.target.value),
+                                                        )
+                                                    }
+                                                    className="min-w-0 max-w-[180px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:border-brand-700 focus:outline-none"
+                                                >
+                                                    <option value="all">All buildings</option>
+                                                    {buildings.map((b) => (
+                                                        <option key={b.id} value={b.id}>
+                                                            {b.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
+
+                                        {allFindings.length === 0 ? (
+                                            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">
+                                                Zero connectivity blockers or missing-data warnings found.
+                                            </div>
+                                        ) : filteredFindings.length === 0 ? (
+                                            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-slate-500">
+                                                No findings match the current filter.
+                                            </div>
+                                        ) : (
+                                            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                                                {filteredFindings.map((item, idx) => {
+                                                    const isCrit = item.severity === 'critical';
+                                                    const bldg = item.building_id
+                                                        ? buildings.find((b) => b.id === item.building_id)
+                                                        : null;
+                                                    const fl = item.floor_id
+                                                        ? floors.find((f) => f.id === item.floor_id)
+                                                        : null;
+                                                    const locationLine = bldg
+                                                        ? fl
+                                                            ? `${bldg.name} · ${fl.display_name}`
+                                                            : bldg.name
+                                                        : fl
+                                                          ? fl.display_name
+                                                          : 'Campus Overview';
+
+                                                    return (
+                                                        <button
+                                                            key={`${item.severity}-${item.code}-${item.entity_id ?? idx}-${idx}`}
+                                                            type="button"
+                                                            onClick={() => onFocusFinding?.(item)}
+                                                            className={`block w-full cursor-pointer rounded-xl border border-slate-200 border-l-4 bg-white px-3 py-2 text-left transition hover:bg-[#F5F2FF]/50 ${
+                                                                isCrit ? 'border-l-rose-500' : 'border-l-amber-400'
+                                                            }`}
+                                                        >
+                                                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                                                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                                                    <span
+                                                                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                                                            isCrit
+                                                                                ? 'bg-rose-100 text-rose-800'
+                                                                                : 'bg-amber-100 text-amber-900'
+                                                                        }`}
+                                                                    >
+                                                                        {isCrit ? 'Critical' : 'Warning'}
+                                                                    </span>
+                                                                    <span className="font-bold text-slate-900">
+                                                                        {formatValidationFindingTitle(item.code)}
+                                                                    </span>
+                                                                </div>
+                                                                <span
+                                                                    title={item.code}
+                                                                    className="max-w-full truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500"
+                                                                >
+                                                                    {item.code}
+                                                                </span>
                                                             </div>
-                                                        ))}
-                                                    </div>
+                                                            <div className="mt-1 text-[11px] font-semibold text-[#5B21B6]">
+                                                                {locationLine}
+                                                            </div>
+                                                            <div className="mt-0.5 text-[11px] text-slate-600">
+                                                                {item.message || item.label}
+                                                            </div>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Right: Dual-Mode Admin Route Tester */}
+                                    <div className="min-w-0 space-y-3 overflow-hidden rounded-2xl border border-[#EDE9FE] bg-white p-3.5 shadow-2xs">
+                                        <div className="font-bold text-slate-800">
+                                            Admin Route Tester (Walking vs. Wheelchair)
+                                        </div>
+                                        <form
+                                            onSubmit={async (e) => {
+                                                e.preventDefault();
+                                                if (!onTestRoute || !testerOriginId || !testerDestRoomId) return;
+                                                setTesterBusy(true);
+                                                setTesterError(null);
+                                                try {
+                                                    const res = await onTestRoute(
+                                                        Number(testerOriginId),
+                                                        [Number(testerDestRoomId)],
+                                                    );
+                                                    setTesterResult(res);
+                                                } catch (err) {
+                                                    setTesterError(
+                                                        err instanceof Error ? err.message : 'Route test failed.',
+                                                    );
+                                                } finally {
+                                                    setTesterBusy(false);
+                                                }
+                                            }}
+                                            className="min-w-0 space-y-2.5"
+                                        >
+                                            <div className="min-w-0">
+                                                <label
+                                                    htmlFor="tester-origin-select"
+                                                    className="mb-1 block text-[11px] font-bold text-slate-700"
+                                                >
+                                                    From
+                                                </label>
+                                                <select
+                                                    id="tester-origin-select"
+                                                    required
+                                                    value={testerOriginId}
+                                                    onChange={(e) =>
+                                                        setTesterOriginId(
+                                                            e.target.value ? Number(e.target.value) : '',
+                                                        )
+                                                    }
+                                                    className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-brand-700 focus:outline-none"
+                                                >
+                                                    <option value="">Origin node...</option>
+                                                    {allNodes
+                                                        .filter(
+                                                            (n) =>
+                                                                n.label &&
+                                                                [
+                                                                    'building_entrance',
+                                                                    'kiosk',
+                                                                    'landmark',
+                                                                    'hallway',
+                                                                    'outdoor_walkway',
+                                                                ].includes(n.node_type),
+                                                        )
+                                                        .map((n) => {
+                                                            const b = buildings.find(
+                                                                (bg) => bg.id === n.building_id,
+                                                            );
+                                                            return (
+                                                                <option key={n.id} value={n.id}>
+                                                                    #{n.id} {n.label} (
+                                                                    {n.is_outdoor ? 'Outdoors' : b?.code ?? '?'})
+                                                                </option>
+                                                            );
+                                                        })}
+                                                </select>
+                                            </div>
+
+                                            <div className="min-w-0">
+                                                <label
+                                                    htmlFor="tester-dest-select"
+                                                    className="mb-1 block text-[11px] font-bold text-slate-700"
+                                                >
+                                                    To
+                                                </label>
+                                                <select
+                                                    id="tester-dest-select"
+                                                    required
+                                                    value={testerDestRoomId}
+                                                    onChange={(e) =>
+                                                        setTesterDestRoomId(
+                                                            e.target.value ? Number(e.target.value) : '',
+                                                        )
+                                                    }
+                                                    className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-brand-700 focus:outline-none"
+                                                >
+                                                    <option value="">Destination room...</option>
+                                                    {rooms
+                                                        .filter((r) => !r.staff_only && r.primary_node_id !== null)
+                                                        .map((r) => {
+                                                            const b = buildings.find(
+                                                                (bg) => bg.id === r.building_id,
+                                                            );
+                                                            return (
+                                                                <option key={r.id} value={r.id}>
+                                                                    {r.name} ({b?.code ?? '?'})
+                                                                </option>
+                                                            );
+                                                        })}
+                                                </select>
+                                            </div>
+
+                                            <button
+                                                type="submit"
+                                                disabled={testerBusy || !onTestRoute}
+                                                className="flex h-11 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-xl bg-[#5B21B6] px-4 text-xs font-bold text-white shadow-xs transition hover:bg-[#4C1D95] disabled:opacity-50"
+                                            >
+                                                {testerBusy ? 'Testing...' : 'Test route (Walking + Wheelchair)'}
+                                            </button>
+                                        </form>
+
+                                        {testerError && (
+                                            <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-rose-800">
+                                                {testerError}
+                                            </div>
+                                        )}
+
+                                        {testerResult && (
+                                            <div className="grid min-w-0 gap-2.5 sm:grid-cols-2">
+                                                {([testerResult.standard, testerResult.accessible] as const).map(
+                                                    (side) => (
+                                                        <div
+                                                            key={side.route_mode}
+                                                            className={`min-w-0 space-y-1.5 overflow-hidden rounded-xl border p-2.5 ${
+                                                                side.route_found
+                                                                    ? 'border-emerald-300 bg-emerald-50/50'
+                                                                    : 'border-rose-300 bg-rose-50/60'
+                                                            }`}
+                                                        >
+                                                            <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                                                                <span className="text-slate-900">
+                                                                    {side.route_mode === 'accessible'
+                                                                        ? '♿ Wheelchair'
+                                                                        : '🚶 Walking'}
+                                                                </span>
+                                                                <span className="text-[11px] text-slate-700">
+                                                                    {side.route_found
+                                                                        ? `${side.step_count} steps · ${side.display_total_distance ?? ''}`
+                                                                        : side.error_code ?? 'NO ROUTE'}
+                                                                </span>
+                                                            </div>
+                                                            {side.route_found ? (
+                                                                <>
+                                                                    {onHighlightEdges && side.steps && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                const eids = (side.steps ?? []).flatMap(
+                                                                                    (s) =>
+                                                                                        s.edge_ids ??
+                                                                                        (s.edge_id ? [s.edge_id] : []),
+                                                                                );
+                                                                                onHighlightEdges(eids);
+                                                                            }}
+                                                                            className="w-full cursor-pointer rounded-lg border border-brand-500 bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-800 hover:bg-brand-50"
+                                                                        >
+                                                                            Highlight on Floor Plan
+                                                                        </button>
+                                                                    )}
+                                                                    <ol className="max-h-40 list-decimal space-y-0.5 overflow-y-auto pl-4 text-[11px] text-slate-800">
+                                                                        {(side.steps ?? []).map((s) => (
+                                                                            <li key={s.step_index}>
+                                                                                <strong>{s.step_type ?? 'STEP'}:</strong>{' '}
+                                                                                {s.instruction}{' '}
+                                                                                <span className="text-slate-500">
+                                                                                    [{s.display_distance ?? ''}]
+                                                                                </span>
+                                                                            </li>
+                                                                        ))}
+                                                                    </ol>
+                                                                </>
+                                                            ) : (
+                                                                <div className="space-y-1 text-[11px] text-rose-900">
+                                                                    <div>{side.error_reason}</div>
+                                                                    {side.blocking_links?.map((b) => (
+                                                                        <div
+                                                                            key={`${b.edge_id}-${b.blocking_reason}`}
+                                                                            className="break-words font-mono text-[10px]"
+                                                                        >
+                                                                            • Edge #{b.edge_id}: {b.from_label} →{' '}
+                                                                            {b.to_label} [{b.blocking_reason}]
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ),
                                                 )}
                                             </div>
-                                        ))}
+                                        )}
                                     </div>
-                                )}
-                            </div>
+                                </div>
+                            )}
                         </div>
-                    )}
-                </div>
-            )}
+                    );
+                })()}
 
             {/* TAB 5: Version History & Non-Destructive Rollback */}
             {activeTab === 'history' && (
                 <div className="space-y-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600">
                         <span>
-                            <strong>Version History:</strong> Draft, Published, and Archived versions are permanently
+                            <strong className="text-brand-800">Version History:</strong> Draft, Published, and Archived versions are permanently
                             preserved.
                             {canPublish
                                 ? ' Administrators can roll back an archived version to publish its content as a brand-new live version.'
@@ -855,22 +1345,22 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                     </div>
 
                     {versions.length === 0 ? (
-                        <div className="rounded border border-slate-200 bg-slate-50 p-3 text-slate-600">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-600">
                             No map versions recorded yet.
                         </div>
                     ) : (
-                        <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
+                        <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200">
                             <table className="min-w-full divide-y divide-slate-200 text-left">
-                                <thead className="sticky top-0 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                                <thead className="sticky top-0 bg-brand-50 text-[10px] font-bold uppercase text-brand-800">
                                     <tr>
-                                        <th className="px-2.5 py-2">Version</th>
-                                        <th className="px-2.5 py-2">Status</th>
-                                        <th className="px-2.5 py-2">Label &amp; Lineage</th>
-                                        <th className="px-2.5 py-2">Audit &amp; Size</th>
-                                        <th className="px-2.5 py-2 text-right">Actions</th>
+                                        <th className="px-3 py-2">Version</th>
+                                        <th className="px-3 py-2">Status</th>
+                                        <th className="px-3 py-2">Label &amp; Lineage</th>
+                                        <th className="px-3 py-2">Audit &amp; Size</th>
+                                        <th className="px-3 py-2 text-right">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-200">
+                                <tbody className="divide-y divide-slate-200 bg-white">
                                     {versions.map((ver) => {
                                         const isCurrentView = ver.id === activeVersionId;
                                         const isSample = ver.label.startsWith('[SAMPLE DATA]');
@@ -882,18 +1372,18 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
 
                                         return (
                                             <React.Fragment key={ver.id}>
-                                                <tr className={isCurrentView ? 'bg-sky-50/50' : 'hover:bg-slate-50'}>
-                                                    <td className="px-2.5 py-2 font-bold text-slate-900">
+                                                <tr className={isCurrentView ? 'bg-brand-50/70' : 'even:bg-brand-50/30 hover:bg-brand-50/50'}>
+                                                    <td className="px-3 py-2 font-bold text-brand-900">
                                                         v{ver.version_number}
                                                         {isCurrentView && (
-                                                            <div className="text-[10px] font-semibold text-sky-700">
+                                                            <div className="text-[10px] font-semibold text-brand-700">
                                                                 Viewing
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="px-2.5 py-2">
+                                                    <td className="px-3 py-2">
                                                         <span
-                                                            className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                                                 ver.status === 'published'
                                                                     ? 'bg-emerald-100 text-emerald-900'
                                                                     : ver.status === 'draft'
@@ -904,16 +1394,16 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                             {ver.status}
                                                         </span>
                                                     </td>
-                                                    <td className="px-2.5 py-2">
+                                                    <td className="px-3 py-2">
                                                         <div className="font-semibold text-slate-900">{ver.label}</div>
                                                         {ver.rolled_back_from && (
-                                                            <div className="text-[11px] font-medium text-indigo-700">
+                                                            <div className="text-[11px] font-medium text-brand-700">
                                                                 Rolled back from v{ver.rolled_back_from.version_number}{' '}
                                                                 ({ver.rolled_back_from.label})
                                                             </div>
                                                         )}
                                                         {!ver.rolled_back_from && ver.cloned_from && (
-                                                            <div className="text-[11px] font-medium text-sky-700">
+                                                            <div className="text-[11px] font-medium text-brand-600">
                                                                 Cloned from v{ver.cloned_from.version_number} (
                                                                 {ver.cloned_from.label})
                                                             </div>
@@ -922,7 +1412,7 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                             <div className="text-[11px] text-slate-500">{ver.notes}</div>
                                                         )}
                                                     </td>
-                                                    <td className="px-2.5 py-2 text-[11px] text-slate-600">
+                                                    <td className="px-3 py-2 text-[11px] text-slate-600">
                                                         <div>
                                                             Created: <strong>{ver.creator?.name ?? 'System'}</strong>
                                                         </div>
@@ -941,14 +1431,14 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="px-2.5 py-2 text-right">
+                                                    <td className="px-3 py-2 text-right">
                                                         <div className="flex flex-wrap justify-end gap-1">
                                                             {!isCurrentView && onSelectVersion && (
                                                                 <button
                                                                     type="button"
                                                                     disabled={busy}
                                                                     onClick={() => void onSelectVersion(ver.id)}
-                                                                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                                                    className="rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
                                                                 >
                                                                     Inspect
                                                                 </button>
@@ -966,7 +1456,7 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                                             void onCloneVersionById(ver.id);
                                                                         }
                                                                     }}
-                                                                    className="rounded border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-900 hover:bg-sky-100"
+                                                                    className="rounded-lg border border-brand-200 bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800 hover:bg-brand-100"
                                                                 >
                                                                     Clone to Draft
                                                                 </button>
@@ -981,13 +1471,13 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                                         );
                                                                         setRollbackNotes('');
                                                                     }}
-                                                                    className="rounded border border-indigo-400 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-900 hover:bg-indigo-100"
+                                                                    className="rounded-lg border border-brand-400 bg-brand-100 px-2 py-0.5 text-[11px] font-bold text-brand-900 hover:bg-brand-200"
                                                                 >
                                                                     Rollback &amp; Publish New
                                                                 </button>
                                                             )}
                                                             {!canPublish && ver.status === 'archived' && !isSample && (
-                                                                <span className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                                                                <span className="rounded-lg border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
                                                                     Rollback: Admin Only
                                                                 </span>
                                                             )}
@@ -995,8 +1485,8 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                     </td>
                                                 </tr>
                                                 {rollbackTargetId === ver.id && canRollbackThis && (
-                                                    <tr className="bg-indigo-50/70">
-                                                        <td colSpan={5} className="px-3 py-2">
+                                                    <tr className="bg-brand-50">
+                                                        <td colSpan={5} className="px-3 py-2.5">
                                                             <form
                                                                 onSubmit={async (e) => {
                                                                     e.preventDefault();
@@ -1012,7 +1502,7 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                                 }}
                                                                 className="flex flex-wrap items-center gap-2"
                                                             >
-                                                                <span className="font-semibold text-indigo-950">
+                                                                <span className="font-semibold text-brand-900">
                                                                     Roll back to v{ver.version_number}:
                                                                 </span>
                                                                 <input
@@ -1020,12 +1510,12 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                                     placeholder="Optional rollback reason (audit notes)..."
                                                                     value={rollbackNotes}
                                                                     onChange={(e) => setRollbackNotes(e.target.value)}
-                                                                    className="min-w-[220px] flex-1 rounded border border-indigo-300 bg-white px-2 py-1 text-xs"
+                                                                    className="min-w-[220px] flex-1 rounded-lg border border-brand-300 bg-white px-2.5 py-1 text-xs focus:border-brand-700 focus:outline-none"
                                                                 />
                                                                 <button
                                                                     type="submit"
                                                                     disabled={busy}
-                                                                    className="rounded bg-indigo-700 px-3 py-1 text-[11px] font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
+                                                                    className="rounded-lg bg-brand-700 px-3 py-1 text-[11px] font-bold text-white hover:bg-brand-800 disabled:opacity-50"
                                                                 >
                                                                     Confirm Rollback &amp; Publish
                                                                 </button>
@@ -1036,7 +1526,7 @@ export const ConnectorsAndVerificationPanel: React.FC<ConnectorsAndVerificationP
                                                                         setRollbackTargetId(null);
                                                                         setRollbackNotes('');
                                                                     }}
-                                                                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] text-slate-700"
+                                                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] text-slate-700"
                                                                 >
                                                                     Cancel
                                                                 </button>

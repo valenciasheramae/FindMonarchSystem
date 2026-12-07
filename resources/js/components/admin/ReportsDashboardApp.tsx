@@ -26,10 +26,10 @@ const DAYS_OPTIONS: Array<{ value: DaysScope; label: string }> = [
 ];
 
 const REASON_LABELS: Array<{ key: keyof QrReasonCounts; label: string; barClass: string; badgeClass: string }> = [
-    { key: 'user_ended', label: 'Ended by Visitor', barClass: 'bg-emerald-500', badgeClass: 'bg-emerald-100 text-emerald-900' },
+    { key: 'user_ended', label: 'Ended by Visitor', barClass: 'bg-brand-600', badgeClass: 'bg-brand-100 text-brand-900' },
     { key: 'expired', label: 'Expired (8h Lifetime)', barClass: 'bg-amber-500', badgeClass: 'bg-amber-100 text-amber-900' },
-    { key: 'active', label: 'Currently Active', barClass: 'bg-sky-500', badgeClass: 'bg-sky-100 text-sky-900' },
-    { key: 'completed', label: 'Completed', barClass: 'bg-indigo-500', badgeClass: 'bg-indigo-100 text-indigo-900' },
+    { key: 'active', label: 'Currently Active', barClass: 'bg-brand-400', badgeClass: 'bg-brand-50 text-brand-800' },
+    { key: 'completed', label: 'Completed', barClass: 'bg-emerald-500', badgeClass: 'bg-emerald-100 text-emerald-900' },
     { key: 'other', label: 'Other Ended', barClass: 'bg-slate-400', badgeClass: 'bg-slate-200 text-slate-800' },
 ];
 
@@ -102,18 +102,18 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
     return (
         <div className="space-y-6">
             {/* Header & Privacy Assurance */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h1 className="text-lg font-semibold text-slate-900">Reports &amp; Aggregated Analytics</h1>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h1 className="text-xl font-bold text-slate-900">Reports &amp; Aggregated Analytics</h1>
                             <span
-                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                className={`rounded-full px-3 py-0.5 text-[11px] font-semibold ${
                                     activity === 'real'
-                                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
+                                        ? 'border border-brand-200 bg-brand-50 text-brand-800'
                                         : activity === 'test'
                                           ? 'border border-amber-200 bg-amber-50 text-amber-900'
-                                          : 'border border-indigo-200 bg-indigo-50 text-indigo-900'
+                                          : 'border border-brand-300 bg-brand-100 text-brand-900'
                                 }`}
                             >
                                 {ACTIVITY_OPTIONS.find((o) => o.value === activity)?.label}
@@ -128,7 +128,7 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                         type="button"
                         disabled={loading}
                         onClick={() => applyFilters({ activity, days, map_version_id: mapVersionId })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        className="rounded-xl bg-brand-700 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-800 disabled:opacity-50"
                     >
                         {loading ? 'Refreshing...' : 'Refresh Reports'}
                     </button>
@@ -146,14 +146,14 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                                     title={opt.description}
                                     disabled={loading}
                                     onClick={() => applyFilters({ activity: opt.value, days, map_version_id: mapVersionId })}
-                                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                                    className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                                         selected
                                             ? opt.value === 'test'
                                                 ? 'bg-amber-600 text-white shadow-sm'
                                                 : opt.value === 'all'
-                                                  ? 'bg-indigo-600 text-white shadow-sm'
-                                                  : 'bg-emerald-700 text-white shadow-sm'
-                                            : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                                                  ? 'bg-brand-900 text-white shadow-sm'
+                                                  : 'bg-brand-700 text-white shadow-sm'
+                                            : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-brand-50 hover:text-brand-900'
                                     }`}
                                 >
                                     {opt.label}
@@ -162,7 +162,7 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                         })}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                         <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                             Window
                             <select
@@ -175,7 +175,7 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                                         map_version_id: mapVersionId,
                                     })
                                 }
-                                className="ml-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
+                                className="ml-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-brand-700 focus:outline-none"
                             >
                                 {DAYS_OPTIONS.map((opt) => (
                                     <option key={opt.value} value={opt.value}>
@@ -198,7 +198,7 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                                         map_version_id: raw === '' ? null : Number(raw),
                                     });
                                 }}
-                                className="ml-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
+                                className="ml-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-brand-700 focus:outline-none"
                             >
                                 <option value="">All Map Versions</option>
                                 {report.versions.map((ver) => (
@@ -212,9 +212,9 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                 </div>
 
                 {/* Test Activity Separation Strip */}
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-100 bg-brand-50/60 px-3.5 py-2.5 text-[11px] text-slate-700">
                     <div>
-                        <span className="font-semibold text-emerald-800">Real totals:</span>{' '}
+                        <span className="font-semibold text-brand-800">Real totals:</span>{' '}
                         {report.overview.real.searches} searches · {report.overview.real.routes} routes ·{' '}
                         {report.overview.real.qr_sessions} QR sessions
                     </div>
@@ -226,7 +226,7 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                 </div>
 
                 {error && (
-                    <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                    <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
                         {error}
                     </div>
                 )}
@@ -234,56 +234,56 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
 
             {/* KPI Summary Cards */}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="rounded-2xl border border-slate-200 border-t-4 border-t-brand-700 bg-white p-4 shadow-sm">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Search Queries</div>
-                    <div className="mt-1 text-2xl font-bold text-slate-900">{activeOverview.searches}</div>
+                    <div className="mt-1 text-2xl font-bold text-brand-900">{activeOverview.searches}</div>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="rounded-2xl border border-slate-200 border-t-4 border-t-brand-600 bg-white p-4 shadow-sm">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Route Requests</div>
-                    <div className="mt-1 text-2xl font-bold text-slate-900">{activeOverview.routes}</div>
+                    <div className="mt-1 text-2xl font-bold text-brand-900">{activeOverview.routes}</div>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="rounded-2xl border border-slate-200 border-t-4 border-t-brand-500 bg-white p-4 shadow-sm">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">QR Links Generated</div>
-                    <div className="mt-1 text-2xl font-bold text-slate-900">{activeOverview.qr_generated}</div>
+                    <div className="mt-1 text-2xl font-bold text-brand-900">{activeOverview.qr_generated}</div>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="rounded-2xl border border-slate-200 border-t-4 border-t-accent-500 bg-white p-4 shadow-sm">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">QR Mobile Sessions</div>
-                    <div className="mt-1 text-2xl font-bold text-slate-900">{activeOverview.qr_sessions}</div>
+                    <div className="mt-1 text-2xl font-bold text-brand-900">{activeOverview.qr_sessions}</div>
                 </div>
             </div>
 
             {/* Report 1 & Report 2: Popular Searches & Failed Searches */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h2 className="text-sm font-semibold text-slate-900">1. Popular Searches (Matched)</h2>
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <h2 className="text-base font-bold text-slate-900">1. Popular Searches (Matched)</h2>
                     <p className="mt-0.5 text-xs text-slate-500">
                         Case-insensitive top room and landmark searches with at least 1 match.
                     </p>
                     {report.popular_searches.length === 0 ? (
-                        <div className="mt-4 rounded-lg border border-dashed border-slate-200 p-4 text-xs text-slate-500">
+                        <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
                             No matched search activity recorded in the current filter window.
                         </div>
                     ) : (
-                        <div className="mt-3 overflow-x-auto">
+                        <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
                             <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                                <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
+                                <thead className="bg-brand-50 text-[11px] uppercase text-brand-800">
                                     <tr>
-                                        <th className="px-2.5 py-2 font-semibold">Query</th>
-                                        <th className="px-2.5 py-2 font-semibold">Top Matched Place</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Searches</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Avg Hits</th>
+                                        <th className="px-3 py-2.5 font-semibold">Query</th>
+                                        <th className="px-3 py-2.5 font-semibold">Top Matched Place</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Searches</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Avg Hits</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-100 bg-white">
                                     {report.popular_searches.map((row) => (
-                                        <tr key={row.query_normalized}>
-                                            <td className="px-2.5 py-2">
+                                        <tr key={row.query_normalized} className="even:bg-brand-50/35 hover:bg-brand-50/60">
+                                            <td className="px-3 py-2.5">
                                                 <div className="font-semibold text-slate-900">{row.display_query}</div>
                                                 <div className="text-[10px] text-slate-400">
                                                     {row.kiosk_count} kiosk · {row.portal_count} web
                                                 </div>
                                             </td>
-                                            <td className="px-2.5 py-2 text-slate-700">
+                                            <td className="px-3 py-2.5 text-slate-700">
                                                 {row.matched_room ? (
                                                     <>
                                                         <div>{row.matched_room.name}</div>
@@ -295,10 +295,10 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                                                     <span className="text-slate-400">—</span>
                                                 )}
                                             </td>
-                                            <td className="px-2.5 py-2 text-right font-bold text-slate-900">
+                                            <td className="px-3 py-2.5 text-right font-bold text-brand-900">
                                                 {row.search_count}
                                             </td>
-                                            <td className="px-2.5 py-2 text-right text-slate-600">
+                                            <td className="px-3 py-2.5 text-right text-slate-600">
                                                 {row.avg_result_count}
                                             </td>
                                         </tr>
@@ -309,42 +309,42 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                     )}
                 </section>
 
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h2 className="text-sm font-semibold text-slate-900">2. Failed Searches (Zero Matches)</h2>
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <h2 className="text-base font-bold text-slate-900">2. Failed Searches (Zero Matches)</h2>
                     <p className="mt-0.5 text-xs text-slate-500">
                         Searches returning 0 results — useful for adding room aliases or keywords in draft maps.
                     </p>
                     {report.failed_searches.length === 0 ? (
-                        <div className="mt-4 rounded-lg border border-dashed border-slate-200 p-4 text-xs text-slate-500">
+                        <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
                             No zero-result search queries recorded in the current filter window.
                         </div>
                     ) : (
-                        <div className="mt-3 overflow-x-auto">
+                        <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
                             <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                                <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
+                                <thead className="bg-brand-50 text-[11px] uppercase text-brand-800">
                                     <tr>
-                                        <th className="px-2.5 py-2 font-semibold">Unmatched Query</th>
-                                        <th className="px-2.5 py-2 font-semibold">Channel</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Misses</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Share</th>
+                                        <th className="px-3 py-2.5 font-semibold">Unmatched Query</th>
+                                        <th className="px-3 py-2.5 font-semibold">Channel</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Misses</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Share</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-100 bg-white">
                                     {report.failed_searches.map((row) => (
-                                        <tr key={row.query_normalized}>
-                                            <td className="px-2.5 py-2">
+                                        <tr key={row.query_normalized} className="even:bg-brand-50/35 hover:bg-brand-50/60">
+                                            <td className="px-3 py-2.5">
                                                 <div className="font-semibold text-rose-900">{row.display_query}</div>
                                                 <div className="text-[10px] text-slate-400">
                                                     Last: {formatDateTime(row.last_searched_at)}
                                                 </div>
                                             </td>
-                                            <td className="px-2.5 py-2 text-[11px] text-slate-600">
+                                            <td className="px-3 py-2.5 text-[11px] text-slate-600">
                                                 {row.kiosk_count} kiosk · {row.portal_count} web
                                             </td>
-                                            <td className="px-2.5 py-2 text-right font-bold text-rose-800">
+                                            <td className="px-3 py-2.5 text-right font-bold text-rose-800">
                                                 {row.failed_count}
                                             </td>
-                                            <td className="px-2.5 py-2 text-right text-slate-600">
+                                            <td className="px-3 py-2.5 text-right text-slate-600">
                                                 {row.share_percent}%
                                             </td>
                                         </tr>
@@ -358,31 +358,31 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
 
             {/* Report 3 & Report 4: Popular Routes & Accessible-Route Usage */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
-                    <h2 className="text-sm font-semibold text-slate-900">3. Popular Routes</h2>
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+                    <h2 className="text-base font-bold text-slate-900">3. Popular Routes</h2>
                     <p className="mt-0.5 text-xs text-slate-500">
                         Top origin-to-destination navigation corridors ranked by successful route completions.
                     </p>
                     {report.popular_routes.length === 0 ? (
-                        <div className="mt-4 rounded-lg border border-dashed border-slate-200 p-4 text-xs text-slate-500">
+                        <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
                             No route calculations recorded in the current filter window.
                         </div>
                     ) : (
-                        <div className="mt-3 overflow-x-auto">
+                        <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
                             <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                                <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
+                                <thead className="bg-brand-50 text-[11px] uppercase text-brand-800">
                                     <tr>
-                                        <th className="px-2.5 py-2 font-semibold">Origin &rarr; Destination</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Found</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Blocked</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Std / Acc</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">QR Sent</th>
+                                        <th className="px-3 py-2.5 font-semibold">Origin &rarr; Destination</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Found</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Blocked</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Std / Acc</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">QR Sent</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-100 bg-white">
                                     {report.popular_routes.map((route, idx) => (
-                                        <tr key={`${route.origin_node_id ?? 0}-${route.destination_room_id ?? 0}-${idx}`}>
-                                            <td className="px-2.5 py-2">
+                                        <tr key={`${route.origin_node_id ?? 0}-${route.destination_room_id ?? 0}-${idx}`} className="even:bg-brand-50/35 hover:bg-brand-50/60">
+                                            <td className="px-3 py-2.5">
                                                 <div className="font-semibold text-slate-900">
                                                     {route.origin_label} &rarr; {route.destination_room_name}
                                                 </div>
@@ -390,16 +390,16 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                                                     {route.origin_context} &middot; {route.destination_label}
                                                 </div>
                                             </td>
-                                            <td className="px-2.5 py-2 text-right font-bold text-emerald-800">
+                                            <td className="px-3 py-2.5 text-right font-bold text-emerald-800">
                                                 {route.route_found_count}
                                             </td>
-                                            <td className="px-2.5 py-2 text-right text-amber-800">
+                                            <td className="px-3 py-2.5 text-right text-amber-800">
                                                 {route.route_blocked_count}
                                             </td>
-                                            <td className="px-2.5 py-2 text-right text-slate-600">
+                                            <td className="px-3 py-2.5 text-right text-slate-600">
                                                 {route.standard_count} / {route.accessible_count}
                                             </td>
-                                            <td className="px-2.5 py-2 text-right font-medium text-indigo-800">
+                                            <td className="px-3 py-2.5 text-right font-semibold text-brand-700">
                                                 {route.qr_generated_count}
                                             </td>
                                         </tr>
@@ -410,8 +410,8 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                     )}
                 </section>
 
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h2 className="text-sm font-semibold text-slate-900">4. Accessible-Route Usage</h2>
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <h2 className="text-base font-bold text-slate-900">4. Accessible-Route Usage</h2>
                     <p className="mt-0.5 text-xs text-slate-500">
                         Share of navigation requests and QR handoffs using strict step-free verified accessible mode.
                     </p>
@@ -420,11 +420,11 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                         <div>
                             <div className="flex items-center justify-between text-xs">
                                 <span className="font-semibold text-slate-800">Accessible Share (Routes)</span>
-                                <span className="font-bold text-emerald-800">{acc.accessible_share_percent}%</span>
+                                <span className="font-bold text-brand-700">{acc.accessible_share_percent}%</span>
                             </div>
-                            <div className="mt-1.5 h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div className="mt-1.5 h-3 w-full overflow-hidden rounded-full bg-brand-100">
                                 <div
-                                    className="h-full bg-emerald-600 transition-all"
+                                    className="h-full bg-brand-600 transition-all"
                                     style={{ width: `${Math.min(100, acc.accessible_share_percent)}%` }}
                                 />
                             </div>
@@ -434,10 +434,10 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs">
+                        <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
                             <div>
                                 <div className="text-[10px] font-bold uppercase text-slate-500">Accessible Found</div>
-                                <div className="mt-0.5 text-base font-bold text-emerald-800">
+                                <div className="mt-0.5 text-base font-bold text-brand-800">
                                     {acc.accessible_found_count}
                                 </div>
                             </div>
@@ -461,14 +461,14 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                             </div>
                         </div>
 
-                        <div className="rounded-lg border border-sky-100 bg-sky-50 p-3 text-xs">
+                        <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-3.5 text-xs">
                             <div className="flex items-center justify-between">
-                                <span className="font-semibold text-sky-950">QR Mobile Sessions</span>
-                                <span className="font-bold text-sky-900">
+                                <span className="font-semibold text-brand-900">QR Mobile Sessions</span>
+                                <span className="font-bold text-brand-700">
                                     {acc.qr_sessions.accessible_share_percent}% accessible
                                 </span>
                             </div>
-                            <div className="mt-1 text-[11px] text-sky-900">
+                            <div className="mt-1 text-[11px] text-brand-800">
                                 {acc.qr_sessions.accessible_count} accessible &middot; {acc.qr_sessions.standard_count} standard ({acc.qr_sessions.total} total)
                             </div>
                         </div>
@@ -478,15 +478,15 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
 
             {/* Report 5 & Report 6: Kiosk Usage by Hour & QR Session Counts by End Reason */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h2 className="text-sm font-semibold text-slate-900">5. Kiosk Usage by Hour (24-Hour Clock)</h2>
+                            <h2 className="text-base font-bold text-slate-900">5. Kiosk Usage by Hour (24-Hour Clock)</h2>
                             <p className="mt-0.5 text-xs text-slate-500">
                                 Kiosk searches, routes, and QR handoffs bucketed by local hour of day.
                             </p>
                         </div>
-                        <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
+                        <div className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-1 text-[11px] font-medium text-brand-800">
                             Web Portal (non-kiosk): {report.non_kiosk_portal_counts.searches} searches &middot;{' '}
                             {report.non_kiosk_portal_counts.routes} routes &middot;{' '}
                             {report.non_kiosk_portal_counts.qr_sessions} QR
@@ -509,7 +509,7 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                                     >
                                         <div
                                             className={`w-full rounded-t transition-all ${
-                                                bucket.total_events > 0 ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-200'
+                                                bucket.total_events > 0 ? 'bg-brand-600 hover:bg-brand-700' : 'bg-slate-200'
                                             }`}
                                             style={{ height: `${heightPct}%` }}
                                         />
@@ -528,30 +528,30 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
 
                     {/* Active Kiosk Breakdown Table */}
                     {report.kiosk_totals.length > 0 && (
-                        <div className="mt-4 overflow-x-auto">
+                        <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
                             <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                                <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
+                                <thead className="bg-brand-50 text-[11px] uppercase text-brand-800">
                                     <tr>
-                                        <th className="px-2.5 py-2 font-semibold">Kiosk</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Searches</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Routes</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">QR Sessions</th>
-                                        <th className="px-2.5 py-2 font-semibold text-right">Total</th>
+                                        <th className="px-3 py-2.5 font-semibold">Kiosk</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Searches</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Routes</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">QR Sessions</th>
+                                        <th className="px-3 py-2.5 font-semibold text-right">Total</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-100 bg-white">
                                     {report.kiosk_totals.map((kiosk) => (
-                                        <tr key={kiosk.kiosk_id}>
-                                            <td className="px-2.5 py-2">
+                                        <tr key={kiosk.kiosk_id} className="even:bg-brand-50/35 hover:bg-brand-50/60">
+                                            <td className="px-3 py-2.5">
                                                 <div className="font-semibold text-slate-900">
                                                     {kiosk.code} &mdash; {kiosk.name}
                                                 </div>
                                                 <div className="text-[10px] text-slate-400">{kiosk.location_label}</div>
                                             </td>
-                                            <td className="px-2.5 py-2 text-right text-slate-700">{kiosk.searches}</td>
-                                            <td className="px-2.5 py-2 text-right text-slate-700">{kiosk.routes}</td>
-                                            <td className="px-2.5 py-2 text-right text-slate-700">{kiosk.qr_sessions}</td>
-                                            <td className="px-2.5 py-2 text-right font-bold text-slate-900">
+                                            <td className="px-3 py-2.5 text-right text-slate-700">{kiosk.searches}</td>
+                                            <td className="px-3 py-2.5 text-right text-slate-700">{kiosk.routes}</td>
+                                            <td className="px-3 py-2.5 text-right text-slate-700">{kiosk.qr_sessions}</td>
+                                            <td className="px-3 py-2.5 text-right font-bold text-brand-900">
                                                 {kiosk.total_events}
                                             </td>
                                         </tr>
@@ -562,20 +562,20 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                     )}
                 </section>
 
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h2 className="text-sm font-semibold text-slate-900">6. QR Session Counts by End Reason</h2>
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <h2 className="text-base font-bold text-slate-900">6. QR Session Counts by End Reason</h2>
                     <p className="mt-0.5 text-xs text-slate-500">
                         Includes explicit End Session taps, automatic 8-hour expirations, and active sessions.
                     </p>
 
-                    <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+                    <div className="mt-3 rounded-xl border border-brand-100 bg-brand-50/60 px-3.5 py-2.5 text-xs">
                         <div className="flex items-center justify-between">
-                            <span className="text-slate-600">Total QR Sessions (filtered)</span>
-                            <span className="font-bold text-slate-900">{qrEnd.total}</span>
+                            <span className="text-slate-700">Total QR Sessions (filtered)</span>
+                            <span className="font-bold text-brand-900">{qrEnd.total}</span>
                         </div>
-                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-600">
                             <span>Avg. manually confirmed steps</span>
-                            <span className="font-semibold text-slate-800">{qrEnd.avg_confirmed_steps}</span>
+                            <span className="font-semibold text-slate-900">{qrEnd.avg_confirmed_steps}</span>
                         </div>
                     </div>
 
@@ -586,16 +586,16 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                             return (
                                 <div key={item.key}>
                                     <div className="flex items-center justify-between text-xs">
-                                        <span className={`rounded px-2 py-0.5 text-[10px] font-bold ${item.badgeClass}`}>
+                                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${item.badgeClass}`}>
                                             {item.label}
                                         </span>
                                         <span className="font-semibold text-slate-900">
                                             {count} <span className="text-slate-400">({share}%)</span>
                                         </span>
                                     </div>
-                                    <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
                                         <div
-                                            className={`h-full ${item.barClass}`}
+                                            className={`h-full rounded-full ${item.barClass}`}
                                             style={{ width: `${Math.min(100, share)}%` }}
                                         />
                                     </div>
@@ -604,7 +604,7 @@ export function ReportsDashboardApp({ bootstrap }: Props) {
                         })}
                     </div>
 
-                    <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600">
+                    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600">
                         <div className="font-semibold text-slate-800">Real vs. Test QR Breakdown</div>
                         <div className="mt-1">
                             Real: {qrEnd.real_vs_test.real.user_ended} ended · {qrEnd.real_vs_test.real.expired} expired ·{' '}
