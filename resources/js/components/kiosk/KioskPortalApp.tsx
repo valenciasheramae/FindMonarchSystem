@@ -549,7 +549,7 @@ export const KioskPortalApp: React.FC<KioskPortalAppProps> = ({ bootstrap }) => 
                         {bootstrap.kiosks.map((k) => (
                             <a
                                 key={k.id}
-                                href={`/kiosk/${encodeURIComponent(k.code)}${previewQuerySuffix}`}
+                                href={`${bootstrap.is_staff_preview ? '/admin/preview/kiosks' : '/kiosk'}/${encodeURIComponent(k.code)}${previewQuerySuffix}`}
                                 className="flex min-h-36 flex-col justify-between rounded-3xl border border-brand-200 bg-white p-6 shadow-md transition hover:-translate-y-0.5 hover:border-brand-500 hover:shadow-xl active:scale-[0.98]"
                             >
                                 <div>

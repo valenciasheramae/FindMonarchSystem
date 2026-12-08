@@ -57,6 +57,7 @@ export interface PublicKioskSummary {
 export interface PublicPortalBootstrap {
     published: boolean;
     is_preview: boolean;
+    is_staff_preview?: boolean;
     map_version: {
         id: number;
         version_number: number;

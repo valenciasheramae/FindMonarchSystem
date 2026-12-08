@@ -32,7 +32,8 @@ class PublicPortalController extends Controller
         ['version' => $version, 'is_preview' => $isPreview] = PublicMapResolver::resolvePublishedOnly($request);
 
         return view('public.campus', [
-            'bootstrap' => $this->buildPortalBootstrap($version, $isPreview, null),
+            'isStaffPreview' => true,
+            'bootstrap' => $this->buildPortalBootstrap($version, $isPreview, null, true),
         ]);
     }
 
@@ -41,17 +42,47 @@ class PublicPortalController extends Controller
         ['version' => $version, 'is_preview' => $isPreview] = PublicMapResolver::resolvePublishedOnly($request);
 
         return view('public.kiosk', [
-            'bootstrap' => $this->buildPortalBootstrap($version, $isPreview, null),
+            'isStaffPreview' => true,
+            'bootstrap' => $this->buildPortalBootstrap($version, $isPreview, null, true),
         ]);
+    }
+
+    public function kioskPreview(Request $request, string $kioskCode): View|Response
+    {
+        $draftQuery = array_filter(
+            $request->only(['preview_draft', 'draft_version_id']),
+            fn ($value): bool => $value !== null && $value !== ''
+        );
+
+        return $this->renderKioskShow(
+            $request,
+            $kioskCode,
+            isStaffPreview: true,
+            staffPreviewBackUrl: route('admin.preview.kiosks', $draftQuery),
+            staffPreviewBackLabel: '← Back to Choose Kiosk',
+        );
     }
 
     public function kioskShow(Request $request, string $kioskCode): View|Response
     {
+        return $this->renderKioskShow($request, $kioskCode, isStaffPreview: false);
+    }
+
+    private function renderKioskShow(
+        Request $request,
+        string $kioskCode,
+        bool $isStaffPreview = false,
+        ?string $staffPreviewBackUrl = null,
+        ?string $staffPreviewBackLabel = null,
+    ): View|Response {
         ['version' => $version, 'is_preview' => $isPreview] = PublicMapResolver::resolvePublishedOnly($request);
 
         if (! $version) {
             return view('public.kiosk', [
-                'bootstrap' => $this->buildPortalBootstrap(null, $isPreview, null),
+                'isStaffPreview' => $isStaffPreview,
+                'staffPreviewBackUrl' => $staffPreviewBackUrl,
+                'staffPreviewBackLabel' => $staffPreviewBackLabel,
+                'bootstrap' => $this->buildPortalBootstrap(null, $isPreview, null, $isStaffPreview),
             ]);
         }
 
@@ -65,23 +96,30 @@ class PublicPortalController extends Controller
         if (! $kiosk || (! $isPreview && ! $kiosk->is_verified)) {
             return response()->view('public.kiosk-unavailable', [
                 'kioskCode' => $kioskCode,
+                'isStaffPreview' => $isStaffPreview,
+                'staffPreviewBackUrl' => $staffPreviewBackUrl,
+                'staffPreviewBackLabel' => $staffPreviewBackLabel,
             ], 404);
         }
 
         return view('public.kiosk', [
-            'bootstrap' => $this->buildPortalBootstrap($version, $isPreview, $kiosk),
+            'isStaffPreview' => $isStaffPreview,
+            'staffPreviewBackUrl' => $staffPreviewBackUrl,
+            'staffPreviewBackLabel' => $staffPreviewBackLabel,
+            'bootstrap' => $this->buildPortalBootstrap($version, $isPreview, $kiosk, $isStaffPreview),
         ]);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function buildPortalBootstrap(?MapVersion $version, bool $isPreview, ?Kiosk $activeKiosk): array
+    private function buildPortalBootstrap(?MapVersion $version, bool $isPreview, ?Kiosk $activeKiosk, bool $isStaffPreview = false): array
     {
         if (! $version) {
             return [
                 'published' => false,
                 'is_preview' => $isPreview,
+                'is_staff_preview' => $isStaffPreview,
                 'map_version' => null,
                 'buildings' => [],
                 'floors' => [],
@@ -145,6 +183,7 @@ class PublicPortalController extends Controller
         return [
             'published' => ! $isPreview,
             'is_preview' => $isPreview,
+            'is_staff_preview' => $isStaffPreview,
             'map_version' => [
                 'id' => (int) $version->id,
                 'version_number' => (int) $version->version_number,

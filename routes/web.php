@@ -65,6 +65,7 @@ Route::prefix('admin')
         Route::prefix('preview')->name('preview.')->group(function (): void {
             Route::get('/directory', [PublicPortalController::class, 'directoryPreview'])->name('directory');
             Route::get('/kiosks', [PublicPortalController::class, 'kioskIndex'])->name('kiosks');
+            Route::get('/kiosks/{kioskCode}', [PublicPortalController::class, 'kioskPreview'])->name('kiosk');
         });
 
         Route::middleware('role:'.UserRole::Admin->value.','.UserRole::MapEditor->value)->group(function (): void {
